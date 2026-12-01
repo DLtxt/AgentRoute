@@ -1,6 +1,5 @@
-# KEDA scales the gateway, not Ollama and not Redis. The gateway is stateless
-# and ~200MB per pod; Ollama loads its own copy of the model weights per replica
-# and Redis is a shared cache that scaling would fragment.
+# KEDA scales the gateway, not Redis. The gateway is stateless, so replicas
+# can come and go; Redis is the shared cache that scaling would fragment.
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:

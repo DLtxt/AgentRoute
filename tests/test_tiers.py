@@ -16,7 +16,6 @@ from anthropic import APIConnectionError, RateLimitError
 from app.freshness import Freshness, split_label
 from app.tiers.anthropic_tier import FALLBACK_BETA, MODEL_IDS, AnthropicTier
 from app.tiers.base import (
-    PRICING,
     MockTier,
     TierName,
     TierRefused,
@@ -31,11 +30,6 @@ from app.tiers.base import (
 def test_model_ids_carry_no_date_suffix():
     assert MODEL_IDS[TierName.HAIKU] == "claude-haiku-5-5"
     assert MODEL_IDS[TierName.SONNET] == "claude-sonnet-5-5"
-
-
-def test_local_tier_is_free():
-    assert PRICING[TierName.LOCAL] == (0.0, 0.0)
-    assert estimate_cost(TierName.LOCAL, 10_000, 10_000) == 0.0
 
 
 def test_cost_uses_published_per_million_rates():

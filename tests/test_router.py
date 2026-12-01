@@ -18,7 +18,7 @@ from redis.exceptions import ResponseError
 
 from app.cache import CachedAnswer, Neighbour, prompt_digest
 from app.freshness import Freshness
-from app.guardrails import CapabilityDenied, Guardrails, load_manifests
+from app.guardrails import CapabilityDenied, Guardrails, Manifest, load_manifests
 from app.reuse import REUSE_WORD
 from app.router import MAIN_SYSTEM, Router, RouterConfig
 from app.routing import Band
@@ -179,11 +179,10 @@ class Rig:
         )
 
 
-@pytest.fixture
-def rig() -> Rig:
+def make_rig(manifests: dict[TierName, Manifest] | None = None) -> Rig:
     cache, embedder, stats = MemoryCache(), FakeEmbedder(), Stats()
     cheap, main = ScriptedTier(TierName.HAIKU), ScriptedTier(TierName.SONNET)
-    guardrails = Guardrails(load_manifests())
+    guardrails = Guardrails(manifests or load_manifests())
     router = Router(
         cache=cache,
         embedder=embedder,
@@ -193,6 +192,11 @@ def rig() -> Rig:
         config=RouterConfig(cheap=TierName.HAIKU, main=TierName.SONNET, medium_cutoff=CUTOFF),
     )
     return Rig(router, cache, embedder, cheap, main, stats, guardrails)
+
+
+@pytest.fixture
+def rig() -> Rig:
+    return make_rig()
 
 
 EMMA = "Who is the author of Emma?"
@@ -382,9 +386,16 @@ async def test_a_capability_the_cheap_model_lacks_goes_to_the_main_model(rig):
     assert rig.guardrails.violations == 0
 
 
-async def test_reuse_is_not_offered_when_the_cached_answers_model_lacks_a_capability(rig):
-    # The local model may only generate text; Haiku may also summarize.
-    rig.cache.seed(EMMA, "Jane Austen.", TierName.LOCAL, vector=rig.embedder.embed([EMMA])[0])
+async def test_reuse_is_not_offered_when_the_cached_answers_model_lacks_a_capability():
+    # The shipped Sonnet may do everything Haiku may, so this narrows it: an
+    # answer Sonnet wrote, unable to summarize, must not be reused for a
+    # request that asks Haiku to summarize.
+    manifests = load_manifests()
+    manifests[TierName.SONNET] = Manifest(
+        TierName.SONNET, frozenset({"text_generation"}), frozenset()
+    )
+    rig = make_rig(manifests)
+    rig.cache.seed(EMMA, "Jane Austen.", TierName.SONNET, vector=rig.embedder.embed([EMMA])[0])
     rig.embedder.place(EMMA_AGAIN, like=EMMA, similarity=0.9)
     rig.cheap.script.append(labelled("Jane Austen."))
     await rig.ask(EMMA_AGAIN, "summarization")

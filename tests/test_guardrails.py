@@ -19,13 +19,13 @@ def test_every_tier_ships_a_manifest():
 
 
 def test_allowed_capability_passes(guardrails):
-    guardrails.enforce(TierName.LOCAL, ["text_generation"], request_id="r1")
+    guardrails.enforce(TierName.HAIKU, ["text_generation"], request_id="r1")
     assert guardrails.violations == 0
 
 
 def test_denied_capability_is_refused_and_counted(guardrails):
     with pytest.raises(CapabilityDenied, match="explicitly denied"):
-        guardrails.enforce(TierName.LOCAL, ["code_execution"], request_id="r2")
+        guardrails.enforce(TierName.HAIKU, ["code_execution"], request_id="r2")
     assert guardrails.violations == 1
 
 
@@ -51,7 +51,7 @@ def test_file_access_is_denied_on_every_tier(guardrails):
 def test_first_violation_in_a_list_stops_the_check(guardrails):
     with pytest.raises(CapabilityDenied) as exc:
         guardrails.enforce(
-            TierName.LOCAL,
+            TierName.HAIKU,
             ["text_generation", "web_search", "code_execution"],
             request_id="r7",
         )
@@ -65,9 +65,9 @@ def test_a_cached_answer_is_still_authorized(guardrails):
     the entry. Before this was enforced, asking once with an allowed
     capability let any later request retrieve the same answer with a denied one.
     """
-    guardrails.enforce(TierName.LOCAL, ["text_generation"], request_id="warm")
+    guardrails.enforce(TierName.HAIKU, ["text_generation"], request_id="warm")
     with pytest.raises(CapabilityDenied, match="explicitly denied"):
-        guardrails.enforce(TierName.LOCAL, ["file_access"], request_id="hit")
+        guardrails.enforce(TierName.HAIKU, ["file_access"], request_id="hit")
 
 
 def test_allows_answers_without_counting_a_violation(guardrails):

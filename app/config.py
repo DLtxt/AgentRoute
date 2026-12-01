@@ -87,15 +87,12 @@ def _tier(name: str, default: TierName) -> TierName:
 @dataclass(frozen=True)
 class Settings:
     redis_url: str
-    ollama_url: str
     mock_tiers: bool
     cache_ttl_lasting_seconds: int
     cache_ttl_dated_seconds: int
     cache_schema_version: str
     log_level: str
     anthropic_api_key: str | None
-    ollama_model: str
-    ollama_timeout_seconds: float
     max_tokens: int
     haiku_effort: str
     haiku_thinking: str
@@ -124,7 +121,6 @@ def get_settings() -> Settings:
         raise ValueError(f"MEDIUM_CUTOFF must be between 0 and 1; got {medium_cutoff}")
     return Settings(
         redis_url=os.getenv("REDIS_URL", "redis://localhost:6379/0"),
-        ollama_url=os.getenv("OLLAMA_URL", "http://localhost:11434"),
         mock_tiers=_bool("MOCK_TIERS", True),
         # How long a cached answer lives, by its freshness label. Live and
         # personal answers are never cached, so they have no setting.
@@ -133,8 +129,6 @@ def get_settings() -> Settings:
         cache_schema_version=os.getenv("CACHE_SCHEMA_VERSION", "v1"),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY") or None,
-        ollama_model=os.getenv("OLLAMA_MODEL", "llama3.2:3b"),
-        ollama_timeout_seconds=float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120")),
         # A cap, not a target: you are billed for what is generated, not for
         # this number. Thinking counts toward it as well as the answer, which
         # is why it is larger than a bare answer needs.

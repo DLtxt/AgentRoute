@@ -31,29 +31,6 @@ services:
         limits:
           memory: 256M
 
-  # Optional containerized Ollama, for Linux and CI.
-  #   docker compose --profile with-ollama up -d
-  #   OLLAMA_URL=http://ollama:11434
-  #
-  # Not the default on macOS: Docker Desktop gives containers no Metal access,
-  # so a containerized Ollama runs on CPU and is far slower than the host
-  # install. The local tier is supposed to be the fast one.
-  ollama:
-    image: ollama/ollama:latest
-    profiles: ["with-ollama"]
-    volumes:
-      - ollama-models:/root/.ollama
-    healthcheck:
-      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          memory: 6G
-
   # Entry point. The gateway deliberately publishes no host port -- only the
   # balancer does, or `--scale gateway=3` would collide on it.
   balancer:
@@ -84,15 +61,7 @@ services:
           memory: 256M
 
   gateway:
-    build:
-      context: .
-      args:
-        # The old classifier's ML stack; the gateway no longer uses it.
-        INSTALL_ML: "${INSTALL_ML:-false}"
-    volumes:
-      # The old classifier's trained models. The embedding model is not here:
-      # it is baked into the image, under /opt.
-      - ./models:/srv/models:ro
+    build: .
     # Three replicas by default, so `docker compose up -d` gives the balancer
     # something to balance without a --scale flag. Passing --scale gateway=N
     # still overrides this; omitting it no longer silently drops back to one.
@@ -104,9 +73,6 @@ services:
     environment:
       MOCK_TIERS: "${MOCK_TIERS:-true}"
       REDIS_URL: "redis://redis:6379/0"
-      OLLAMA_URL: "${OLLAMA_URL:-http://host.docker.internal:11434}"
-      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2:3b}"
-      OLLAMA_TIMEOUT_SECONDS: "${OLLAMA_TIMEOUT_SECONDS:-120}"
       # How long a cached answer lives, by its freshness label: 30 days for
       # lasting answers, 1 day for dated ones. Live and personal: never cached.
       CACHE_TTL_LASTING_SECONDS: "${CACHE_TTL_LASTING_SECONDS:-2592000}"
@@ -125,13 +91,6 @@ services:
       SONNET_THINKING: "${SONNET_THINKING:-adaptive}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
-    # Lets the container reach a host-run Ollama on Linux too; Docker Desktop
-    # provides host.docker.internal natively.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       redis:
         condition: service_healthy
-
-volumes:
-  ollama-models:

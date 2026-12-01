@@ -41,22 +41,13 @@ def build_registry(settings: Settings) -> TierRegistry:
         log.info("tiers.built", extra={"mode": "mock", "tiers": [t.value for t in TierName]})
         return TierRegistry({name: MockTier(name) for name in TierName}, mocked=True)
 
-    # Imported lazily so mock mode never needs the SDK or an API key.
-    from app.tiers.local_ollama import OllamaTier
-
-    # Build every tier whose credentials are present, rather than refusing to
-    # start when any are missing. Ollama needs none; a request routed to a tier
-    # that was not built fails at dispatch with an actionable message instead.
-    tiers: dict[TierName, Tier] = {
-        TierName.LOCAL: OllamaTier(
-            settings.ollama_url,
-            settings.ollama_model,
-            timeout_seconds=settings.ollama_timeout_seconds,
-            max_tokens=settings.max_tokens,
-        )
-    }
+    # Without a key the gateway still starts, so its health checks and logs
+    # can say what is wrong; each request then fails at dispatch with a
+    # message naming the missing key.
+    tiers: dict[TierName, Tier] = {}
 
     if settings.anthropic_api_key:
+        # Imported lazily so mock mode never needs the SDK or an API key.
         from anthropic import AsyncAnthropic
 
         from app.tiers.anthropic_tier import AnthropicTier
@@ -87,8 +78,6 @@ def build_registry(settings: Settings) -> TierRegistry:
         extra={
             "mode": "live",
             "available": sorted(t.value for t in tiers),
-            "ollama_url": settings.ollama_url,
-            "ollama_model": settings.ollama_model,
             "max_tokens": settings.max_tokens,
             "haiku": {"effort": settings.haiku_effort, "thinking": settings.haiku_thinking},
             "sonnet": {"effort": settings.sonnet_effort, "thinking": settings.sonnet_thinking},

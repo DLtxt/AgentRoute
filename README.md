@@ -1,8 +1,8 @@
 # AI-Router
 
-A cost-aware LLM request router. It classifies each incoming query and dispatches it to the cheapest model tier that can handle it, with response caching, a hand-built load balancer, capability guardrails, authentication, and rate limiting.
+A cost-aware gateway for LLM requests. Each request gets the cheapest answer that is still right: one already in the cache, one from a cheap model (Claude Haiku 5.5), or one from the main model (Claude Sonnet 5.5). A semantic cache in Redis decides which, by how close the prompt is to what the same caller asked before. Around it are a hand-built load balancer, capability guardrails, authentication and rate limiting.
 
-You can run it locally, or on cloud. On Docker Compose or on a local Kubernetes cluster with autoscaling. See [`plan.md`](plan.md) for what is implemented.
+You can run it locally or on a cloud cluster, on Docker Compose or on Kubernetes with autoscaling. [`plan.md`](plan.md) is the implementation reference written for the earlier, classifier-based design; this README describes the system as it is now.
 
 ---
 
@@ -13,17 +13,19 @@ docker compose up -d
 curl -s localhost:8000/readyz
 ```
 
-That starts the load balancer, three gateway replicas, and Redis. Mock mode is the default, so no credentials are needed.
+That starts the load balancer, three gateway replicas and Redis. Mock mode is the default, so no credentials are needed and nothing is spent.
 
 Send a query:
 
 ```bash
 curl -s -X POST localhost:8000/query \
   -H 'content-type: application/json' \
-  -d '{"prompt":"What is the capital of France?"}' | jq
+  -d '{"prompt":"What is the capital of France?"}' | jq '{band, tier, cached, freshness, reason}'
 ```
 
-Send the same one again — the second returns in under a millisecond from cache.
+It is new, so the main model answers it (`"band": "low"`). Ask it again, even in different case or punctuation, and the cached answer comes back in a few milliseconds with no model call (`"band": "high"`). Reword it — `What's the capital city of France?` — and it goes to the cheap model, which is shown the cached answer and reuses it (`"band": "medium"`, `"reused": true`).
+
+`make demo` walks through every band on a fresh cache.
 
 Stop everything:
 
@@ -33,44 +35,93 @@ docker compose down -v
 
 ---
 
+## How a request is routed
+
+1. **An exact repeat** of something the same caller asked before, ignoring case, spacing and end punctuation, gets the cached answer. No model is called. This is the *high* band.
+2. Otherwise the gateway embeds the prompt locally (`BAAI/bge-small-en-v1.5`, about 10 ms) and finds the caller's most similar cached prompt with Redis vector search. **At 0.81 similarity or more**, the prompt goes to the cheap model, shown the cached question and answer. The cheap model replies with one word to return the cached answer, or writes its own. This is the *medium* band.
+3. **Everything else goes to the main model**: the *low* band. So do prompts longer than the embedding model's 512-token window, and medium-band prompts the cheap model declines or is not allowed to take.
+
+Two guards keep the cached answer away from the cheap model when similarity is misleading: when the numbers differ (`Convert 5 miles…` against `Convert 50 miles…`), and when the same words are reordered (`Convert 100 USD to EUR` against `Convert 100 EUR to USD`). The cheap model then writes its own answer.
+
+### Why similar prompts are not served straight from the cache
+
+That is what most semantic caches do, and the calibration pairs show why it is unsafe. `python -m app.calibrate` scores 70 hand-written pairs with the gateway's embedding model. Rewordings of the same question score 0.835–0.985, and questions that need a different answer score just as high:
+
+| Near-miss | Example | Similarity |
+|---|---|---|
+| The same words, the other way round | Can a landlord sue a tenant… / Can a tenant sue a landlord… | 0.999 |
+| The same pasted text, a different question | Here is our refund policy… | 0.988 |
+| One word flipped | How do I turn on / off dark mode in Chrome? | 0.970 |
+| A different thing | How do I reverse a list in Python / JavaScript? | 0.954 |
+
+Serving on similarity alone, even with the guards, a cutoff of 0.90 would serve 19 of the 30 rewordings, and the wrong answer to 9 of the 40 near-misses. At 0.99 it serves no near-misses and 1 rewording. No cutoff separates the two, so a model makes the call. At 0.81, all 30 rewordings reach the cheap model. Of the 40 near-misses, 18 reach it with the cached answer on offer, which it must turn down, and the guards hold the answer back from 10 more.
+
+### Freshness
+
+Whichever model writes an answer also labels how long it stays correct. The label decides whether, and for how long, the answer is cached:
+
+| Label | Example | Cached for |
+|---|---|---|
+| `lasting` | Who wrote Pride and Prejudice? | 30 days |
+| `dated` | What is the latest version of Python? | 1 day |
+| `live` | What's the weather in Paris right now? | never |
+| `personal` | Where is my order? | never |
+
+An answer with no label, or cut off at `MAX_TOKENS`, is not cached either. The label line is removed before the caller sees the answer.
+
+### Callers never share answers
+
+The cache is partitioned by API key: one key's prompts and answers are never served to another. With authentication off, every caller shares one partition.
+
+### Mock mode
+
+With `MOCK_TIERS=true` the models are stand-ins. They return canned answers after a realistic delay (300 ms for Haiku, 800 ms for Sonnet) and guess freshness labels from keywords, and the cheap model accepts every cached answer it is offered. Costs are estimated at real prices from the length of the text. Routing, caching, the balancer and the guardrails all run for real.
+
+---
+
 ## Prerequisites
 
 | Requirement | Needed for |
 |---|---|
 | Docker + Compose | Everything |
-| Python 3.11+ | Tests, training, load testing |
-| Ollama | The local model tier (live mode only) |
-| Anthropic API key | The Haiku and Sonnet tiers (live mode only) |
+| Python 3.11+ | Tests, calibration, measurement, load testing |
+| Anthropic API key | Live mode only |
 
 ```bash
 python -m venv venv && source venv/bin/activate
 pip install -r requirements-dev.txt
-ollama pull llama3.2:3b        # only for live mode
 ```
+
+The image includes the embedding model. Host-run tools download it (about 65 MB) into `models/fastembed` on first use; running `python -m app.calibrate` once fetches it.
 
 ---
 
 ## Configuration
 
-Copy `.env.example` to `.env` and edit. Docker Compose reads it automatically; host-run tools load it too.
+Copy `.env.example` to `.env` and edit. Docker Compose reads it automatically, and host-run tools load it too.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MOCK_TIERS` | `true` | Canned responses, no credentials, no spend |
+| `MOCK_TIERS` | `true` | Stand-in models: no credentials, no spend |
 | `ANTHROPIC_API_KEY` | — | Required when `MOCK_TIERS=false` |
-| `OLLAMA_URL` | `http://host.docker.internal:11434` | Local tier endpoint |
-| `OLLAMA_MODEL` | `llama3.2:3b` | Local tier model |
-| `CLASSIFIER` | `rules` | `rules`, `logreg`, or `xgb` |
-| `MAX_TOKENS` | `1024` | Cap on generated tokens |
-| `SONNET_THINKING` | `adaptive` | `adaptive` or `disabled` |
+| `CHEAP_TIER` | `haiku` | Model for the medium band |
+| `MAIN_TIER` | `sonnet` | Model for the low band |
+| `MEDIUM_CUTOFF` | `0.81` | Similarity at which a prompt goes to the cheap model |
+| `MAX_TOKENS` | `2048` | Cap per model call, thinking included |
+| `HAIKU_EFFORT`, `SONNET_EFFORT` | `low` | `low`, `medium`, `high`, `xhigh` or `max` |
+| `HAIKU_THINKING`, `SONNET_THINKING` | `adaptive` | `adaptive` or `off` |
+| `CACHE_TTL_LASTING_SECONDS` | `2592000` | How long a `lasting` answer is cached (30 days) |
+| `CACHE_TTL_DATED_SECONDS` | `86400` | How long a `dated` answer is cached (1 day) |
+| `CACHE_SCHEMA_VERSION` | `v1` | Change it to start from an empty cache |
+| `EMBEDDING_THREADS` | `1` | Threads per embedding; one keeps replicas from competing for cores |
 | `GATEWAY_API_KEYS` | empty | Comma-separated caller keys; empty disables auth |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Per key, shared across replicas; `0` disables |
-| `CACHE_TTL_SECONDS` | `3600` | Cache entry lifetime |
 | `LB_STRATEGY` | `least_connections` | Or `round_robin` |
 | `LB_FAILURE_THRESHOLD` | `3` | Consecutive failures before a circuit opens |
 | `LB_COOLDOWN_SECONDS` | `30` | Time before a half-open probe |
 | `LB_UPSTREAM_TIMEOUT_SECONDS` | `120` | How long to wait on a replica |
-| `REDIS_URL` | `redis://redis:6379/0` | Cache, rate limits, and the autoscaling gauge |
+| `REDIS_URL` | `redis://redis:6379/0` | Cache, rate limits and the autoscaling gauge |
+| `LOG_LEVEL` | `INFO` | |
 
 ---
 
@@ -84,21 +135,22 @@ docker compose up -d
 
 No credentials, no network calls, no spend. Always use this for load testing.
 
+If your `.env` sets `MOCK_TIERS=false`, plain `docker compose up` runs real models. A variable set on the command line wins over `.env`:
+
+```bash
+MOCK_TIERS=true docker compose up -d
+curl -s localhost:8000/readyz        # "modes": ["mock"]
+```
+
 ### Live mode
 
 ```bash
-# .env: ANTHROPIC_API_KEY=sk-ant-...  and  MOCK_TIERS=false
+# .env: ANTHROPIC_API_KEY=sk-ant-...
 MOCK_TIERS=false docker compose up -d
+curl -s localhost:8000/readyz        # "modes": ["live"]
 ```
 
-Tiers are built independently, so the local tier works with no Anthropic account — Ollama needs no credentials. A prompt routed to a paid tier without a key returns 503.
-
-Ollama runs on the host by default. For a containerized one (Linux, CI):
-
-```bash
-docker compose --profile with-ollama up -d
-OLLAMA_URL=http://ollama:11434
-```
+Without a key the gateway still starts, and each request returns 503 with a message naming the missing key.
 
 ### With authentication
 
@@ -117,9 +169,16 @@ The balancer listens on port 8000. Gateway replicas publish no host port.
 |---|---|
 | `POST /query` | Route and answer a prompt |
 | `GET /healthz` | Liveness |
-| `GET /readyz` | Readiness — balancer reports usable replica count; gateway pings Redis |
-| `GET /stats` | Balancer: per-replica distribution and circuit state. Gateway: tier counts, cost, cache hit rate |
+| `GET /readyz` | Readiness. The balancer reports its usable replicas and whether they run mock or live models; a gateway pings Redis and reports its own mode |
+| `GET /stats` | Balancer: per-replica distribution and circuit state. Gateway: bands, cache hits, freshness labels, Redis memory, and cost against the main model alone |
 | `GET /scale-metric` | Gateway in-flight concurrency, for KEDA |
+
+`localhost:8000/stats` is the balancer's. Each gateway keeps its own counters:
+
+```bash
+docker compose exec --index 1 gateway python -c \
+  "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/stats').read().decode())"
+```
 
 Request body:
 
@@ -127,14 +186,69 @@ Request body:
 {"prompt": "...", "capabilities": ["text_generation"]}
 ```
 
+What comes back:
+
+| Field | Meaning |
+|---|---|
+| `response` | The answer |
+| `band` | `high`, `medium` or `low` |
+| `tier` | The model that wrote the answer; for a cached answer, the one that wrote it originally |
+| `called_tier` | The model this request called; `null` for an exact repeat |
+| `cached`, `reused` | Whether the answer came from the cache, and whether the cheap model chose it |
+| `similarity` | Similarity to the closest cached prompt |
+| `freshness` | The answer's label |
+| `cost_usd` | What this request cost |
+| `main_model_cost_usd` | What the main model alone would have cost: the yardstick for the saving |
+| `mocked` | True when the models are stand-ins and the costs are estimates |
+| `reason` | Why the request went where it did |
+
 | Status | Meaning |
 |---|---|
 | 200 | Answered |
 | 401 | Missing or unknown `x-api-key` |
-| 403 | Tier not authorized for a requested capability |
+| 403 | The model that would answer is not authorized for a requested capability |
 | 429 | Rate limit exceeded |
-| 502 | Every replica attempt failed |
-| 503 | No replica available, or tier not configured |
+| 502 | Every replica attempt failed, or the model provider did |
+| 503 | No replica available, or a model not configured |
+
+---
+
+## Measuring the cache
+
+All of this is free with mock models. Anything that calls a real model needs a budget, and stops before going past it.
+
+```bash
+make calibrate     # score the calibration pairs with the embedding model; suggests the cutoff
+make workload      # rebuild data/replay/workload.jsonl from the pairs
+make replay        # send the workload through the stack and score every answer
+make reuse-eval    # how often the cheap model reuses an answer it should not
+make pairs         # what generating more pairs with Claude would cost
+```
+
+**The pairs.** `data/calibration/pairs.yaml` holds 70 hand-written pairs, each a cached prompt, a new one, and whether one answer serves both. `python -m app.pairgen --budget-usd 3` has Claude write more, across 13 subject areas, into `data/calibration/generated.yaml`, to be reviewed by hand before use.
+
+**The replay.** `app.workload` turns the pairs into a stream of requests: first asks, exact repeats, rewordings, near-misses, and questions about right now that must never come from the cache. The load driver sends them in order and scores each answer against the pairs. A replay needs an empty cache:
+
+```bash
+make down && MOCK_TIERS=true make up
+python load/driver.py --replay data/replay/workload.jsonl --out replay.json
+```
+
+It reports the band mix, every wrong cache hit, the freshness labels, latency by band, and cost against sending everything to the main model. With mock models, on the shipped workload:
+
+```
+bands       high 35 (20.7%)  medium 58 (34.3%)  low 76 (45.0%)
+latency     high p50 8ms p95 23ms  medium p50 334ms p95 347ms  low p50 832ms p95 846ms
+from cache  79 (46.7%): 35 exact repeats, 44 reused by the cheap model
+wrong hits  17 of 79 answers from the cache
+cost        $0.0442, against $0.0892 for the main model alone: 50% saved
+```
+
+The mock cheap model accepts every offer, so those 17 wrong hits are the most the cache could serve. The costs are estimates over short canned answers.
+
+**Wrong reuse, measured directly.** `app.reuse_eval` asks what the gateway would ask for every pair it would offer: the main model answers the cached prompt, then the cheap model judges the new one with that answer on offer. With mock models it shows the worst case. `python -m app.reuse_eval --live --budget-usd 2` measures the real models, reports rates with 95% intervals, and records every call under `data/measurements/`.
+
+Runs against real models are opt-in. The cache numbers in this README come from the embedding model and from mock models.
 
 ---
 
@@ -156,7 +270,7 @@ Replicas are discovered by DNS, so no configuration changes.
 
 ## Capability guardrails
 
-Each tier declares what it may be asked to do in `app/manifests/*.yaml`. Requests state the capabilities they need and are refused before any model call:
+Each model declares what it may be asked to do in `app/manifests/haiku.yaml` and `sonnet.yaml`. Requests state the capabilities they need. A request the cheap model may not take goes to the main model, and one the main model may not take is refused before any model call:
 
 ```bash
 curl -s -X POST localhost:8000/query -H 'content-type: application/json' \
@@ -164,69 +278,22 @@ curl -s -X POST localhost:8000/query -H 'content-type: application/json' \
 # 403
 ```
 
-Deny beats allow, and unlisted capabilities are denied.
-
----
-
-## Classifier
-
-```bash
-CLASSIFIER=rules  docker compose up -d gateway     # no model needed
-CLASSIFIER=logreg docker compose up -d gateway
-CLASSIFIER=xgb    docker compose up -d gateway
-```
-
-`logreg` and `xgb` need a trained model and the ML stack in the image, which is opt-in because it takes the image from 187 MB to 1.27 GB:
-
-```bash
-python -m app.classifier.train
-INSTALL_ML=true docker compose build gateway
-INSTALL_ML=true CLASSIFIER=xgb docker compose up -d gateway
-```
-
-Without either, the gateway falls back to rules and logs a warning.
-
----
-
-## Building the dataset and training
-
-Requires `ANTHROPIC_API_KEY` and `MOCK_TIERS=false`, plus Ollama running.
-
-```bash
-python -m app.classifier.label --dry-run     # cost estimate, no calls
-python -m app.classifier.label --limit 20    # cheap subset first
-python -m app.classifier.label               # full run
-python -m app.classifier.train               # writes models/
-python -m app.classifier.train --balanced    # inverse-frequency class weights
-```
-
-The run checkpoints after every prompt and resumes if interrupted. `--fresh` discards existing labels and starts over. `--synthetic` writes placeholder labels with no API calls, for exercising the pipeline.
-
-`train.py` prints the majority-class baseline and the achievable ceiling next to each model's accuracy, warns when a class has no held-out examples, and compares the three models against the standard error rather than a fixed threshold.
-
-### Checking a labeling run
-
-Every label is written with the evidence behind it — each tier's answer and the judge's verdicts — to `data/labeled_prompts.csv.audit.jsonl`.
-
-```bash
-python -m app.classifier.inspect                  # class balance, separability, warnings
-python -m app.classifier.inspect --samples 3      # example rows per label, with verdicts
-python -m app.classifier.inspect --conflicts      # identical features, disagreeing labels
-python -m app.classifier.inspect --label sonnet   # every row with one label
-python -m app.classifier.inspect --show 3         # full answers and judge output for one row
-```
-
-The summary warns when a class is missing or under 10% of the data, and when many rows share a feature vector but disagree on the label — both mean a model cannot learn from what is there. `--show` is how you check a label you doubt: it prints what each tier actually answered and what the judge said about it.
+Deny beats allow, and unlisted capabilities are denied. A cached answer is checked against the model that wrote it, so a cache hit cannot get around a denial.
 
 ---
 
 ## Testing
 
 ```bash
-pytest -q                       # 85 tests, mock mode, no secrets
+make test           # mock mode, no secrets; the Redis tests skip
+make test-redis     # everything, against a throwaway Redis 8 on :56379
 ruff check app tests load
 ruff format --check app tests load
 ```
+
+The tests that run the real embedding model skip until it is downloaded.
+
+CI runs the same, then starts the stack and checks each band, the number guard, a question about right now, a denied capability, and that stopping a replica under load drops no requests.
 
 ---
 
@@ -324,13 +391,17 @@ Where it measurably wins is against one specific alternative: **a bare Kubernete
 | Failing backend | keeps its endpoint until the probe trips | circuit breaker takes it out immediately, half-open probe restores it |
 | Request already sent to a dying pod | reaches the client as an error | retried on another replica |
 
-Measured over fifteen trials: **1 failed request in 108,959 through the balancer, against 40 in 133,701 through the Service.** Tail latency separated too — p95 of 55-97 ms versus baseline of 221–1391 ms, the Service spiking when it routed at a pod that was already dying. The full table is above.
+Measured over four trials: **1 failed request in 108,959 through the balancer, against 40 in 133,701 through the Service.** Tail latency separated too — p95 of 55-97 ms versus baseline of 221–1391 ms, the Service spiking when it routed at a pod that was already dying. The full table is above.
 
 That gap is real but it is not a gap against *the standard*; it is a gap against the platform primitive. The standard fix is a service mesh, which fills exactly this hole. What this project demonstrates is knowing precisely where the primitive stops and why the mesh exists — having built the missing piece rather than read about it.
 
-### The router
+### The cache
 
-The more distinctive part. Common LLM routing either sends everything to one model, or routes on a heuristic ("looks like code → big model"), or on embedding similarity to a labelled set. This routes on outcome-based labels: every prompt in the corpus was run through all three tiers and labelled with the cheapest tier that actually produced an acceptable answer, judged by a stronger model, with the weakest tier sampled three times and decided by majority because its quality on borderline prompts is close to a coin flip. The labels describe where capability actually breaks down rather than where a heuristic guesses it does.
+Semantic caching is not new. GPTCache, RedisVL's `SemanticCache` and the caches built into several LLM gateways embed each prompt and return the closest cached answer once similarity passes a threshold. That is the step this project measured and chose not to take: with the gateway's embedding model, a question that needs a different answer scores as high as a rewording of the same one (see [why similar prompts are not served straight from the cache](#why-similar-prompts-are-not-served-straight-from-the-cache)). A threshold high enough to stop the wrong answers lets almost no rewordings through.
+
+So similarity here only decides who decides. An exact repeat is served outright. A similar prompt goes to the cheap model with the cached answer, and the model judges whether it fits. The number and word-order guards cover two cases embeddings cannot see at all. The freshness labels deal with the other way a cache goes wrong: serving yesterday's answer to a question about right now.
+
+The cost is that every similar prompt still pays for a cheap-model call, and correctness rests on how reliably that model turns near-misses down. Mock mode cannot measure that; `app.reuse_eval --live` can.
 
 ---
 
@@ -418,7 +489,7 @@ Then check the billing console. A deleted cluster can leave a load balancer or d
 |---|---|---|
 | Entry point | NodePort, kind maps host 8000 | `LoadBalancer` Service, provider assigns an IP |
 | Images | `kind load docker-image` | Pulled from GHCR |
-| Ollama | Host, via `host.docker.internal` | No host Ollama; the cloud overlay sets `MOCK_TIERS=true` |
+| Models | Mock, from the ConfigMap | Mock, pinned by the cloud overlay; set `GATEWAY_API_KEYS` before switching to live |
 | Secrets | `make k8s-secret` from `.env` | Same command, or your provider's secret manager |
 
 Everything else — Deployments, probes, resource limits, the ConfigMap, the headless Service, and the KEDA `ScaledObject` — is shared with the local overlay and unchanged.
@@ -432,15 +503,16 @@ Everything else — Deployments, probes, resource limits, the ConfigMap, the hea
 
 ## Load testing
 
-Always run against mock mode.
+Always run against mock mode. The driver asks the stack whether it runs real models before sending anything, and refuses unless given `--allow-live` and `--budget-usd`.
 
 ```bash
-python load/driver.py --duration 20 --concurrency 12
-python load/driver.py --duration 20 --concurrency 12 --mix           # spread across tiers
-python load/driver.py --duration 20 --concurrency 12 --reuse-prompts # warm cache
+python load/driver.py --duration 20 --concurrency 12                  # new questions: the main model
+python load/driver.py --duration 20 --concurrency 12 --shape similar  # one question, new numbers: the cheap model
+python load/driver.py --duration 20 --concurrency 12 --shape repeat   # a fixed set: the cache
+python load/driver.py --duration 20 --concurrency 12 --shape mix      # 60% repeat, 25% similar, 15% new
 ```
 
-A single driver process caps around 225 req/s; run two or three in parallel to measure the system rather than the client.
+Each run prints the band every request actually took. `mix` spreads request times from a few milliseconds to most of a second, which is what separates least-connections from round-robin. One driver process can become the bottleneck; run two or three in parallel to measure the system rather than the client.
 
 Kill a replica mid-load:
 
@@ -458,23 +530,36 @@ sleep 7 && docker stop ai-router-gateway-2
 ```
 app/
   main.py                 FastAPI gateway
+  router.py               The three bands: cache, cheap model, main model
+  routing.py              Band choice, and the number and word-order guards
+  cache.py                Redis vector cache, partitioned per caller
+  embedding.py            Local prompt embeddings (fastembed)
+  reuse.py                The cheap model's prompt when a cached answer is on offer
+  freshness.py            Freshness labels and how long each is cached
+  models.py               Request and response shapes
   load_balancer.py        Standalone balancer service
+  balancer/               Circuit breaker, replica pool
   auth.py                 API key check and rate limiting
-  cache.py                Redis cache-aside
   guardrails.py           Capability enforcement
   stats.py                Counters behind /stats
   config.py               Environment configuration
-  balancer/               Circuit breaker, replica pool
-  classifier/             Rules, features, dataset, labeling, training, inference
-  tiers/                  Tier interface, Ollama, Anthropic, registry
-  manifests/              Per-tier capability manifests
+  tiers/                  Model interface, mock models, Anthropic, registry
+  manifests/              Per-model capability manifests
+  calibrate.py            Scores the calibration pairs, suggests the cutoff
+  workload.py             Builds the replay workload
+  reuse_eval.py           Measures wrong reuse by the cheap model
+  pairgen.py              Generates calibration pairs with Claude
 tests/                    Test suite
-load/driver.py            Load generator
-data/                     Labeled dataset
-models/                   Trained models (gitignored)
+load/driver.py            Load generator and replay scorer
+data/calibration/         Calibration pairs
+data/replay/              Replay workload
+scripts/                  Demo, balancer comparison, cache memory test
+models/                   Downloaded embedding model (gitignored)
 k8s/
   base/                   Deployments, Services, ConfigMap, Secret
   overlays/local/         NodePort for kind
+  overlays/cloud/         LoadBalancer, images from a registry
   keda/scaledobject.yaml  Autoscaling trigger
+  bench/job.yaml          In-cluster load job
 kind-config.yaml          Three-node local cluster
 ```

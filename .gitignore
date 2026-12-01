@@ -217,6 +217,6 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Trained models are build artifacts, not source. Rebuild with
-# `python -m app.classifier.train`.
+# Downloaded model files: the embedding model that host-run tools and tests
+# use. The image bakes in its own copy.
 models/

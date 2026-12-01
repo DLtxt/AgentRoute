@@ -1,8 +1,4 @@
 # Gateway runtime only — this is what goes into the container image.
-# The classifier's ML stack (scikit-learn, xgboost, pandas) is deliberately NOT
-# here: it would put several hundred MB into an image that gets rebuilt on every
-# code change and pulled by every kind node. Training runs on the host from
-# requirements-ml.txt.
 fastapi==0.141.1
 uvicorn==0.52.4
 pydantic==2.13.5
@@ -11,7 +7,7 @@ httpx==0.28.1
 PyYAML==6.0.3
 python-dotenv==1.2.3
 
-# Ring 1 live tiers
+# The cheap and main models, Claude Haiku and Sonnet.
 anthropic==1.2.0
 
 # Prompt embeddings for the semantic cache, computed on the gateway. fastembed

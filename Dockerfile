@@ -5,24 +5,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv
 
-# The ML stack is opt-in. It roughly triples the image, and only the old
-# classifier (python -m app.classifier.*) uses it -- the gateway does not.
-#   docker compose build --build-arg INSTALL_ML=true
-ARG INSTALL_ML=false
-
 # Dependencies first, so application edits don't invalidate the layer.
-COPY requirements.txt requirements-ml.txt ./
-RUN pip install --no-cache-dir -r requirements.txt && \
-    if [ "$INSTALL_ML" = "true" ]; then \
-        pip install --no-cache-dir -r requirements-ml.txt; \
-    fi
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
 # The embedding model is part of the image (about 65 MB), not fetched when a
 # replica starts: startup needs no route to Hugging Face, and every replica
 # runs the identical model. lazy_load downloads the files without loading
 # them, which keeps the emulated arm64 build fast. EMBEDDING_LOCAL_ONLY then
 # makes a missing model fail at startup rather than quietly download.
-# /opt, not /srv/models: Compose mounts a host directory over the latter.
 ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ENV EMBEDDING_MODEL=${EMBEDDING_MODEL} \
     EMBEDDING_CACHE_DIR=/opt/models/fastembed

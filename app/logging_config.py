@@ -1,7 +1,7 @@
 """Structured JSON logging: one object per line, on stdout.
 
 Every request carries a shared request id so a single query can be followed
-across cache, classifier, and dispatch without a tracing dependency.
+across the cache, routing and dispatch without a tracing dependency.
 """
 
 from __future__ import annotations

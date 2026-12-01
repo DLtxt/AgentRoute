@@ -18,14 +18,12 @@ from app.freshness import Freshness, label_line
 
 
 class TierName(StrEnum):
-    LOCAL = "local"
     HAIKU = "haiku"
     SONNET = "sonnet"
 
 
 # USD per 1M tokens, input and output: Haiku 5.5 and Sonnet 5.5.
 PRICING: dict[TierName, tuple[float, float]] = {
-    TierName.LOCAL: (0.0, 0.0),
     TierName.HAIKU: (0.10, 0.50),
     TierName.SONNET: (2.00, 10.00),
 }
@@ -40,7 +38,6 @@ LONG_PROMPT_PRICING: dict[TierName, tuple[float, float]] = {
 # Plausible per-tier latency for mock mode, so the tier gradient is visible in
 # a demo and load tests exercise realistic timing.
 MOCK_LATENCY_MS: dict[TierName, int] = {
-    TierName.LOCAL: 120,
     TierName.HAIKU: 300,
     TierName.SONNET: 800,
 }

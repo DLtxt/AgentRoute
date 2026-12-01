@@ -1,8 +1,8 @@
 """Tier registry construction.
 
-The important case is graceful degradation: no Anthropic key must still give a
-working local tier, because Ollama needs no credentials and refusing to start
-would make the free tier depend on a paid account.
+Mock mode needs no credentials. Live mode without a key still starts, so the
+health checks and logs can say what is wrong, and each request for a model
+then fails with a message that names the missing key.
 """
 
 from __future__ import annotations
@@ -41,20 +41,15 @@ def test_mock_mode_builds_every_tier_without_credentials():
         assert isinstance(registry.get(name), MockTier)
 
 
-def test_live_mode_without_key_still_builds_the_local_tier():
+def test_live_mode_without_key_refuses_each_model_with_an_actionable_message():
     registry = build_registry(settings(mock_tiers=False))
     assert not registry.mocked
-    assert registry.get(TierName.LOCAL).name is TierName.LOCAL
-
-
-def test_live_mode_without_key_refuses_paid_tiers_with_an_actionable_message():
-    registry = build_registry(settings(mock_tiers=False))
-    for name in (TierName.HAIKU, TierName.SONNET):
+    for name in TierName:
         with pytest.raises(TierNotAvailable, match="ANTHROPIC_API_KEY"):
             registry.get(name)
 
 
-def test_live_mode_with_key_builds_all_three():
+def test_live_mode_with_key_builds_every_model():
     registry = build_registry(settings(mock_tiers=False, anthropic_api_key="sk-test-not-real"))
     assert {registry.get(n).name for n in TierName} == set(TierName)
 
