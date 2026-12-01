@@ -1,13 +1,12 @@
 """In-process counters backing GET /stats and GET /scale-metric.
 
 Deliberately per-process, not shared in Redis. Once the load balancer fronts
-several replicas, per-replica stats are exactly what is wanted — the Phase 2
-demo is "watch the request distribution across replicas", which a shared
-counter would erase.
+several replicas, per-replica stats are exactly what is wanted -- the demo is
+"watch the request distribution across replicas", which a shared counter would
+erase.
 
-`in_flight` is the reason this exists now rather than later: /stats wants it
-immediately, and KEDA's metrics-api scaler will read it in Phase 4. Retrofitting
-a counter through every request path afterwards is worse than having it early.
+`in_flight` feeds the autoscaler: each replica publishes it to Redis (see
+main._publish_inflight), and KEDA reads the total from there.
 """
 
 from __future__ import annotations
@@ -15,7 +14,9 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from app.tiers.base import PRICING, TierName, estimate_cost
+from app.freshness import Freshness
+from app.routing import Band, Guard
+from app.tiers.base import PRICING, TierName, TierResponse
 
 
 @dataclass
@@ -27,15 +28,37 @@ class TierStats:
     latency_ms_total: float = 0.0
 
 
+def _rate(part: int, whole: int) -> float:
+    return round(part / whole, 4) if whole else 0.0
+
+
 @dataclass
 class Stats:
     started_at: float = 0.0
     in_flight: int = 0
     peak_in_flight: int = 0
-    cache_hits: int = 0
-    cache_misses: int = 0
-    cost_avoided_by_cache_usd: float = 0.0
-    hits_by_origin_tier: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    requests: int = 0
+    bands: dict[str, int] = field(default_factory=lambda: {b.value: 0 for b in Band})
+    # Answers that came out of the cache: exact repeats plus reuses.
+    served_from_cache: int = 0
+    reuse_offered: int = 0
+    reused: int = 0
+    reuse_withheld: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    # Requests the cheap model was meant to answer but the main model did,
+    # by reason: a missing capability, a refusal, or a reuse that was not offered.
+    escalations: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    too_long_to_compare: int = 0
+    # The labels on answers the models wrote; "none" when there was no label.
+    labels: dict[str, int] = field(
+        default_factory=lambda: {**{f.value: 0 for f in Freshness}, "none": 0}
+    )
+    # Answers written to the cache, and writes Redis refused.
+    stored: int = 0
+    cache_write_errors: int = 0
+    actual_usd: float = 0.0
+    # The same requests, all answered by the main model. Exact where the main
+    # model did answer; estimated from text length where it did not.
+    main_model_usd: float = 0.0
     tiers: dict[str, TierStats] = field(
         default_factory=lambda: {t.value: TierStats() for t in TierName}
     )
@@ -49,7 +72,8 @@ class Stats:
         self.in_flight = max(0, self.in_flight - 1)
 
     # --- recording -------------------------------------------------------
-    def record_dispatch(self, response) -> None:
+    def record_call(self, response: TierResponse) -> None:
+        """One model call. A request can make two: the cheap model, then the main one."""
         s = self.tiers[response.tier.value]
         s.requests += 1
         s.input_tokens += response.input_tokens
@@ -57,39 +81,68 @@ class Stats:
         s.cost_usd += response.cost_usd
         s.latency_ms_total += response.latency_ms
 
-    def record_miss(self) -> None:
-        self.cache_misses += 1
+    def record_request(
+        self, band: Band, *, from_cache: bool, actual_usd: float, main_model_usd: float
+    ) -> None:
+        self.requests += 1
+        self.bands[band.value] += 1
+        self.served_from_cache += from_cache
+        self.actual_usd += actual_usd
+        self.main_model_usd += main_model_usd
 
-    def record_hit(self, tier: TierName, avoided_usd: float) -> None:
-        self.cache_hits += 1
-        self.hits_by_origin_tier[tier.value] += 1
-        self.cost_avoided_by_cache_usd += avoided_usd
+    def record_reuse_offer(self, *, reused: bool) -> None:
+        self.reuse_offered += 1
+        self.reused += reused
+
+    def record_reuse_withheld(self, guard: Guard) -> None:
+        self.reuse_withheld[guard.name.lower()] += 1
+
+    def record_escalation(self, reason: str) -> None:
+        self.escalations[reason] += 1
+
+    def record_too_long(self) -> None:
+        self.too_long_to_compare += 1
+
+    def record_label(self, freshness: Freshness | None) -> None:
+        self.labels[freshness.value if freshness else "none"] += 1
+
+    def record_stored(self) -> None:
+        self.stored += 1
+
+    def record_cache_write_error(self) -> None:
+        self.cache_write_errors += 1
 
     # --- derived ---------------------------------------------------------
     def snapshot(self) -> dict:
-        total_requests = sum(t.requests for t in self.tiers.values())
-        total_cost = sum(t.cost_usd for t in self.tiers.values())
-
-        # What the same traffic would have cost routed entirely to Sonnet.
-        all_sonnet_cost = sum(
-            estimate_cost(TierName.SONNET, t.input_tokens, t.output_tokens)
-            for t in self.tiers.values()
-        )
-
-        lookups = self.cache_hits + self.cache_misses
+        saved = self.main_model_usd - self.actual_usd
         return {
             "in_flight": self.in_flight,
             "peak_in_flight": self.peak_in_flight,
-            "cache": {
-                "hits": self.cache_hits,
-                "misses": self.cache_misses,
-                "hit_rate": round(self.cache_hits / lookups, 4) if lookups else 0.0,
-                "cost_avoided_usd": round(self.cost_avoided_by_cache_usd, 6),
-                "hits_by_origin_tier": dict(self.hits_by_origin_tier),
+            "requests": self.requests,
+            "bands": {
+                **self.bands,
+                "share": {band: _rate(n, self.requests) for band, n in self.bands.items()},
             },
+            "cache": {
+                "served": self.served_from_cache,
+                "served_rate": _rate(self.served_from_cache, self.requests),
+                "exact_repeats": self.bands[Band.HIGH.value],
+                "reused": self.reused,
+                "stored": self.stored,
+                "write_errors": self.cache_write_errors,
+            },
+            "freshness": dict(self.labels),
+            "reuse": {
+                "offered": self.reuse_offered,
+                "accepted": self.reused,
+                "acceptance_rate": _rate(self.reused, self.reuse_offered),
+                "withheld_by_guard": dict(self.reuse_withheld),
+            },
+            "escalations": dict(self.escalations),
+            "too_long_to_compare": self.too_long_to_compare,
             "tiers": {
                 name: {
-                    "requests": t.requests,
+                    "calls": t.requests,
                     "input_tokens": t.input_tokens,
                     "output_tokens": t.output_tokens,
                     "cost_usd": round(t.cost_usd, 6),
@@ -104,14 +157,11 @@ class Stats:
                 for name, t in self.tiers.items()
             },
             "cost": {
-                "dispatched_requests": total_requests,
-                "actual_usd": round(total_cost, 6),
-                "all_sonnet_usd": round(all_sonnet_cost, 6),
-                "saved_vs_all_sonnet_usd": round(all_sonnet_cost - total_cost, 6),
+                "actual_usd": round(self.actual_usd, 6),
+                "all_main_model_usd": round(self.main_model_usd, 6),
+                "saved_usd": round(saved, 6),
                 "saved_pct": (
-                    round(100 * (all_sonnet_cost - total_cost) / all_sonnet_cost, 2)
-                    if all_sonnet_cost
-                    else 0.0
+                    round(100 * saved / self.main_model_usd, 2) if self.main_model_usd else 0.0
                 ),
             },
         }

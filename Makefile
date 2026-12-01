@@ -1,4 +1,4 @@
-.PHONY: help install dev up down logs test lint fmt demo clean \
+.PHONY: help install dev up down logs test test-redis lint fmt demo calibrate clean \
         kind-up kind-down k8s-apply k8s-secret k8s-keda k8s-status k8s-scale-demo
 
 help:
@@ -8,7 +8,7 @@ help:
 install:  ## Install dev dependencies into the active venv
 	pip install -r requirements-dev.txt
 
-dev:  ## Run the gateway on the host (needs a local redis on :6379)
+dev:  ## Run the gateway on the host (needs Redis 8 on :6379)
 	REDIS_URL=redis://localhost:6379/0 uvicorn app.main:app --reload --port 8000
 
 up:  ## Start the stack
@@ -23,14 +23,23 @@ logs:  ## Follow gateway logs
 test:  ## Run the test suite (mock mode, no secrets needed)
 	pytest -q
 
+test-redis:  ## The suite plus the Redis 8 tests, on a throwaway Redis at :56379
+	@docker run -d --rm --name ai-router-redis-test -p 56379:6379 redis:8.10.3-alpine >/dev/null
+	@until docker exec ai-router-redis-test redis-cli ping >/dev/null 2>&1; do sleep 0.2; done
+	@REDIS_TEST_URL=redis://localhost:56379/0 pytest -q; status=$$?; \
+	  docker stop ai-router-redis-test >/dev/null; exit $$status
+
 lint:  ## Lint
 	ruff check app tests
 
 fmt:  ## Format
 	ruff format app tests
 
-demo:  ## The Ring 0 demo: identical prompts, second one cached
+demo:  ## One request through each band (on a fresh cache)
 	@./scripts/demo.sh
+
+calibrate:  ## Score the calibration pairs and suggest the medium cutoff
+	python -m app.calibrate
 
 kind-up:  ## Create the kind cluster and load images (stop compose first)
 	docker compose down 2>/dev/null || true

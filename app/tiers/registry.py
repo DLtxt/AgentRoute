@@ -45,9 +45,8 @@ def build_registry(settings: Settings) -> TierRegistry:
     from app.tiers.local_ollama import OllamaTier
 
     # Build every tier whose credentials are present, rather than refusing to
-    # start when any are missing. Ollama needs none, so the free local tier
-    # works without an Anthropic account; a request routed to a tier that was
-    # not built fails at dispatch with an actionable message instead.
+    # start when any are missing. Ollama needs none; a request routed to a tier
+    # that was not built fails at dispatch with an actionable message instead.
     tiers: dict[TierName, Tier] = {
         TierName.LOCAL: OllamaTier(
             settings.ollama_url,
@@ -64,18 +63,23 @@ def build_registry(settings: Settings) -> TierRegistry:
 
         client = AsyncAnthropic(api_key=settings.anthropic_api_key)
         tiers[TierName.HAIKU] = AnthropicTier(
-            TierName.HAIKU, client, max_tokens=settings.max_tokens
+            TierName.HAIKU,
+            client,
+            max_tokens=settings.max_tokens,
+            effort=settings.haiku_effort,
+            thinking=settings.haiku_thinking,
         )
         tiers[TierName.SONNET] = AnthropicTier(
             TierName.SONNET,
             client,
             max_tokens=settings.max_tokens,
+            effort=settings.sonnet_effort,
             thinking=settings.sonnet_thinking,
         )
     else:
         log.warning(
             "tiers.paid_unavailable",
-            extra={"reason": "ANTHROPIC_API_KEY is not set; only the local tier is available"},
+            extra={"reason": "ANTHROPIC_API_KEY is not set; Haiku and Sonnet are unavailable"},
         )
 
     log.info(
@@ -86,7 +90,8 @@ def build_registry(settings: Settings) -> TierRegistry:
             "ollama_url": settings.ollama_url,
             "ollama_model": settings.ollama_model,
             "max_tokens": settings.max_tokens,
-            "sonnet_thinking": settings.sonnet_thinking,
+            "haiku": {"effort": settings.haiku_effort, "thinking": settings.haiku_thinking},
+            "sonnet": {"effort": settings.sonnet_effort, "thinking": settings.sonnet_thinking},
         },
     )
     return TierRegistry(tiers, mocked=False)

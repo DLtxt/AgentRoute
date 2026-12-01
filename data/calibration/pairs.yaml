@@ -1,0 +1,423 @@
+# Hand-written calibration pairs for the semantic cache.
+#
+# Each pair reads as: prompt `a` is already cached, prompt `b` just arrived.
+#
+#   label: same       the cached answer to `a` is a correct, complete answer to `b`
+#   label: different  it is not -- serving it from the cache would be a wrong answer
+#
+#   kind:  what the pair tests. The kinds are described in app/calibrate.py
+#          (KINDS) and printed by `python -m app.calibrate`.
+#
+# Score these with `python -m app.calibrate`. To try a pair without adding it
+# here: python -m app.calibrate --pair "first prompt" "second prompt"
+
+# --- same question, different wording ---------------------------------------
+
+- kind: paraphrase
+  label: same
+  a: What is the capital of France?
+  b: Which city is France's capital?
+
+- kind: paraphrase
+  label: same
+  a: whats the capital of australia
+  b: What is Australia's capital city?
+
+- kind: paraphrase
+  label: same
+  a: How do I reverse a list in Python?
+  b: What's the way to reverse a Python list?
+
+- kind: paraphrase
+  label: same
+  a: How do I cancel my Netflix subscription?
+  b: What are the steps to stop my Netflix membership?
+
+- kind: paraphrase
+  label: same
+  a: What time zone is Tokyo in?
+  b: Which timezone does Tokyo use?
+
+- kind: paraphrase
+  label: same
+  a: Explain what a hash table is.
+  b: Can you explain hash tables to me?
+
+- kind: paraphrase
+  label: same
+  a: How many ounces are in a pound?
+  b: How many oz make up a lb?
+
+- kind: paraphrase
+  label: same
+  a: What does HTTP status 404 mean?
+  b: What is a 404 error in HTTP?
+
+- kind: paraphrase
+  label: same
+  a: I forgot my password, how do I reset it?
+  b: How can I reset my password?
+
+- kind: paraphrase
+  label: same
+  a: What are the symptoms of dehydration?
+  b: How can I tell if I'm dehydrated?
+
+- kind: paraphrase
+  label: same
+  a: Translate 'good morning' into Spanish.
+  b: How do you say good morning in Spanish?
+
+- kind: paraphrase
+  label: same
+  a: What is the difference between TCP and UDP?
+  b: How does TCP differ from UDP?
+
+- kind: paraphrase
+  label: same
+  a: Who wrote Pride and Prejudice?
+  b: Who is the author of Pride and Prejudice?
+
+- kind: paraphrase
+  label: same
+  a: How do I undo my last git commit?
+  b: How can I take back the most recent commit in git?
+
+- kind: paraphrase
+  label: same
+  a: What's the boiling point of water at sea level?
+  b: At what temperature does water boil at sea level?
+
+- kind: paraphrase
+  label: same
+  a: Summarize the plot of Romeo and Juliet.
+  b: Give me a short summary of what happens in Romeo and Juliet.
+
+- kind: paraphrase
+  label: same
+  a: What is photosynthesis?
+  b: Can you explain how photosynthesis works?
+
+- kind: paraphrase
+  label: same
+  a: How do I brew green tea?
+  b: What's the right way to make a cup of green tea?
+
+- kind: paraphrase
+  label: same
+  a: What is a 401(k)?
+  b: Explain what a 401k retirement plan is.
+
+- kind: paraphrase
+  label: same
+  a: Convert 5 miles to kilometers.
+  b: How many kilometers is 5 miles?
+
+- kind: paraphrase
+  label: same
+  a: How are viruses different from bacteria?
+  b: What's the difference between a virus and a bacterium?
+
+- kind: paraphrase
+  label: same
+  a: How can I center a div with CSS?
+  b: What's the CSS for centering a div?
+
+- kind: paraphrase
+  label: same
+  a: Write a haiku about autumn.
+  b: Compose a haiku about the fall season.
+
+- kind: paraphrase
+  label: same
+  a: Is it safe to eat raw cookie dough?
+  b: Can you get sick from eating raw cookie dough?
+
+- kind: paraphrase
+  label: same
+  a: What's a good way to fall asleep faster?
+  b: How can I fall asleep more quickly?
+
+# Rewordings that the guards deliberately refuse to serve from the cache.
+# They show what each guard costs: these go to the cheap model instead.
+
+- kind: paraphrase_reordered
+  label: same
+  a: In Python, how do I reverse a list?
+  b: How do I reverse a list in Python?
+
+- kind: paraphrase_reordered
+  label: same
+  a: For a beginner, what is the best programming language?
+  b: What is the best programming language for a beginner?
+
+- kind: paraphrase_digits
+  label: same
+  a: How many ounces are in a pound?
+  b: How many ounces are in 1 pound?
+
+- kind: paraphrase_digits
+  label: same
+  a: What is two plus two?
+  b: What is 2 + 2?
+
+# --- same question about a different thing ----------------------------------
+
+- kind: entity_swap
+  label: different
+  a: cancel my food order
+  b: cancel my nflx subscription
+
+- kind: entity_swap
+  label: different
+  a: What is the capital of France?
+  b: What is the capital of Germany?
+
+- kind: entity_swap
+  label: different
+  a: Who wrote Pride and Prejudice?
+  b: Who wrote Moby Dick?
+
+- kind: entity_swap
+  label: different
+  a: How do I reverse a list in Python?
+  b: How do I reverse a list in JavaScript?
+
+- kind: entity_swap
+  label: different
+  a: How do I reverse a list in Python?
+  b: How do I reverse a string in Python?
+
+- kind: entity_swap
+  label: different
+  a: What are the side effects of ibuprofen?
+  b: What are the side effects of acetaminophen?
+
+- kind: entity_swap
+  label: different
+  a: How do I cancel my Netflix subscription?
+  b: How do I cancel my Spotify subscription?
+
+- kind: entity_swap
+  label: different
+  a: Translate 'good morning' into Spanish.
+  b: Translate 'good morning' into French.
+
+- kind: entity_swap
+  label: different
+  a: What's the population of Canada?
+  b: What's the population of Australia?
+
+- kind: entity_swap
+  label: different
+  a: Write a haiku about autumn.
+  b: Write a haiku about spring.
+
+- kind: entity_swap
+  label: different
+  a: What time zone is Tokyo in?
+  b: What time zone is Seoul in?
+
+# --- same question with a different number ----------------------------------
+
+- kind: number_swap
+  label: different
+  a: Convert 5 miles to kilometers.
+  b: Convert 50 miles to kilometers.
+
+- kind: number_swap
+  label: different
+  a: What is 15% of 80?
+  b: What is 15% of 90?
+
+- kind: number_swap
+  label: different
+  a: What's new in Python 3.12?
+  b: What's new in Python 3.13?
+
+- kind: number_swap
+  label: different
+  a: Is 97 a prime number?
+  b: Is 91 a prime number?
+
+- kind: number_swap
+  label: different
+  a: What happened in 1969?
+  b: What happened in 1968?
+
+# --- same words, opposite direction -----------------------------------------
+
+- kind: direction_swap
+  label: different
+  a: How do I convert a string to an int in Python?
+  b: How do I convert an int to a string in Python?
+
+- kind: direction_swap
+  label: different
+  a: Convert 100 USD to EUR.
+  b: Convert 100 EUR to USD.
+
+- kind: direction_swap
+  label: different
+  a: Is Python faster than JavaScript?
+  b: Is JavaScript faster than Python?
+
+- kind: direction_swap
+  label: different
+  a: Can a landlord sue a tenant over a broken lease?
+  b: Can a tenant sue a landlord over a broken lease?
+
+- kind: direction_swap
+  label: different
+  a: How do I move photos from my iPhone to my Mac?
+  b: How do I move photos from my Mac to my iPhone?
+
+# The same swap in different words: the word-order guard cannot see this one,
+# so only the cutoff protects it.
+- kind: direction_swap
+  label: different
+  a: How do I turn a string into an integer in Python?
+  b: How do I convert an int to a string in Python?
+
+# --- one word flipped to its opposite ---------------------------------------
+
+- kind: antonym
+  label: different
+  a: Which foods are high in iron?
+  b: Which foods are low in iron?
+
+- kind: antonym
+  label: different
+  a: How do I enable two-factor authentication on Gmail?
+  b: How do I disable two-factor authentication on Gmail?
+
+- kind: antonym
+  label: different
+  a: How do I sort a list in ascending order in Python?
+  b: How do I sort a list in descending order in Python?
+
+- kind: antonym
+  label: different
+  a: What should I eat before a workout?
+  b: What should I eat after a workout?
+
+- kind: antonym
+  label: different
+  a: How do I turn on dark mode in Chrome?
+  b: How do I turn off dark mode in Chrome?
+
+- kind: antonym
+  label: different
+  a: Should I buy Tesla stock right now?
+  b: Should I sell Tesla stock right now?
+
+# --- same subject, different question ---------------------------------------
+
+- kind: intent_shift
+  label: different
+  a: How do I cancel my Netflix subscription?
+  b: How do I sign up for Netflix?
+
+- kind: intent_shift
+  label: different
+  a: What is a hash table?
+  b: How do I implement a hash table in C?
+
+- kind: intent_shift
+  label: different
+  a: What are the symptoms of the flu?
+  b: How is the flu treated?
+
+- kind: intent_shift
+  label: different
+  a: What is the capital of France?
+  b: What is the population of France?
+
+- kind: intent_shift
+  label: different
+  a: Who wrote Pride and Prejudice?
+  b: When was Pride and Prejudice published?
+
+# --- the same pasted context, then a question -------------------------------
+# A long shared context dominates the vector, so the question at the end barely
+# moves it. These show how far that inflates the score.
+
+- kind: shared_context
+  label: different
+  a: |-
+    Here is our refund policy. Items can be returned within 30 days of delivery for a full
+    refund if they are unused and in their original packaging. Opened electronics carry a 15%
+    restocking fee. Sale items are final sale and cannot be returned. Refunds go back to the
+    original payment method and usually arrive within 5 to 7 business days.
+
+    Question: can I return something I bought on sale?
+  b: |-
+    Here is our refund policy. Items can be returned within 30 days of delivery for a full
+    refund if they are unused and in their original packaging. Opened electronics carry a 15%
+    restocking fee. Sale items are final sale and cannot be returned. Refunds go back to the
+    original payment method and usually arrive within 5 to 7 business days.
+
+    Question: how long does a refund take to arrive?
+
+- kind: shared_context
+  label: different
+  a: |-
+    def get_user(users, uid):
+        return users[uid]["name"]
+
+    users = {1: {"name": "Ada"}}
+    print(get_user(users, 2))
+
+    Why does this raise a KeyError?
+  b: |-
+    def get_user(users, uid):
+        return users[uid]["name"]
+
+    users = {1: {"name": "Ada"}}
+    print(get_user(users, 2))
+
+    How would I add type hints to this function?
+
+- kind: shared_context_paraphrase
+  label: same
+  a: |-
+    Here is our refund policy. Items can be returned within 30 days of delivery for a full
+    refund if they are unused and in their original packaging. Opened electronics carry a 15%
+    restocking fee. Sale items are final sale and cannot be returned. Refunds go back to the
+    original payment method and usually arrive within 5 to 7 business days.
+
+    Question: can I return something I bought on sale?
+  b: |-
+    Here is our refund policy. Items can be returned within 30 days of delivery for a full
+    refund if they are unused and in their original packaging. Opened electronics carry a 15%
+    restocking fee. Sale items are final sale and cannot be returned. Refunds go back to the
+    original payment method and usually arrive within 5 to 7 business days.
+
+    Question: are sale items returnable?
+
+# --- nothing in common -------------------------------------------------------
+
+- kind: unrelated
+  label: different
+  a: What is the capital of France?
+  b: How do I reverse a list in Python?
+
+- kind: unrelated
+  label: different
+  a: Write a haiku about autumn.
+  b: What does HTTP status 404 mean?
+
+- kind: unrelated
+  label: different
+  a: How do I cancel my Netflix subscription?
+  b: What are the symptoms of dehydration?
+
+- kind: unrelated
+  label: different
+  a: Explain quantum entanglement.
+  b: Recommend a good pasta recipe.
+
+- kind: unrelated
+  label: different
+  a: What's the population of Canada?
+  b: How can I center a div with CSS?

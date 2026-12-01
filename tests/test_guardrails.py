@@ -61,12 +61,19 @@ def test_first_violation_in_a_list_stops_the_check(guardrails):
 def test_a_cached_answer_is_still_authorized(guardrails):
     """Regression: a cache hit must not bypass the capability check.
 
-    The cache is consulted before classification, so a hit carries no
-    classifier verdict -- it is checked against the tier recorded on the entry.
-    Before this was enforced, asking once with an allowed capability let any
-    later request retrieve the same answer with a denied one.
+    A cached answer is checked against the model that wrote it, recorded on
+    the entry. Before this was enforced, asking once with an allowed
+    capability let any later request retrieve the same answer with a denied one.
     """
-    # The tier that produced the entry is what the hit is authorized against.
     guardrails.enforce(TierName.LOCAL, ["text_generation"], request_id="warm")
     with pytest.raises(CapabilityDenied, match="explicitly denied"):
         guardrails.enforce(TierName.LOCAL, ["file_access"], request_id="hit")
+
+
+def test_allows_answers_without_counting_a_violation(guardrails):
+    """The router asks allows() to choose a model; only a refusal is a violation."""
+    assert guardrails.allows(TierName.SONNET, ["text_generation", "code_execution"])
+    assert not guardrails.allows(TierName.HAIKU, ["text_generation", "code_execution"])
+    assert not guardrails.allows(TierName.SONNET, ["launch_missiles"])
+    assert guardrails.allows(TierName.HAIKU, [])
+    assert guardrails.violations == 0

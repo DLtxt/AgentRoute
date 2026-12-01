@@ -35,8 +35,10 @@ spec:
             httpGet: {path: /readyz, port: 8000}
             initialDelaySeconds: 2
             periodSeconds: 3
+          # About 190Mi resident once the embedding model is loaded, so the
+          # request covers it and the scheduler packs pods honestly.
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
+            requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 512Mi}
 ---
 # Headless: clusterIP None makes DNS return every pod IP rather than one

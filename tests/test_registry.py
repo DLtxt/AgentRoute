@@ -62,3 +62,22 @@ def test_live_mode_with_key_builds_all_three():
 def test_mode_namespace_follows_mock_flag():
     assert settings(mock_tiers=True).mode == "mock"
     assert settings(mock_tiers=False).mode == "live"
+
+
+def test_each_paid_model_gets_its_own_effort_and_thinking():
+    registry = build_registry(
+        settings(
+            mock_tiers=False,
+            anthropic_api_key="sk-test-not-real",
+            haiku_effort="medium",
+            haiku_thinking="off",
+            sonnet_effort="high",
+            sonnet_thinking="adaptive",
+        )
+    )
+    haiku = registry.get(TierName.HAIKU)._request_kwargs("hi", None)
+    sonnet = registry.get(TierName.SONNET)._request_kwargs("hi", None)
+    assert haiku["output_config"] == {"effort": "medium"}
+    assert haiku["thinking"] == {"type": "disabled"}
+    assert sonnet["output_config"] == {"effort": "high"}
+    assert "thinking" not in sonnet

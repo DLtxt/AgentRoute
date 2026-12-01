@@ -1,8 +1,26 @@
 services:
   redis:
-    image: redis:7-alpine
+    # Redis 8 includes the Query Engine, which the semantic cache's vector
+    # index needs; redis:7 does not.
+    image: redis:8.10.3-alpine
     # No persistence: this is a cache and a scaling signal, not a datastore.
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # The memory cap is half the container limit, so Redis evicts before the
+    # kernel kills it: its resident memory runs well past what it counts as
+    # used, for the Query Engine and for freed pages the allocator keeps.
+    # Filled to twice the cap three times over (scripts/cache_pressure.py),
+    # it peaked at 195 MiB of 256, holding ~19,000 answers of 1,500
+    # characters. volatile-lru evicts only keys with a TTL -- cached answers
+    # and rate-limit counters -- never the in-flight gauge autoscaling reads.
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - volatile-lru
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -69,12 +87,11 @@ services:
     build:
       context: .
       args:
-        # true also requires trained models; see the volume below.
+        # The old classifier's ML stack; the gateway no longer uses it.
         INSTALL_ML: "${INSTALL_ML:-false}"
     volumes:
-      # Models are build artifacts, not source, and are gitignored. Mounting
-      # them read-only means retraining takes effect on restart with no image
-      # rebuild. A cluster deployment would bake them in instead.
+      # The old classifier's trained models. The embedding model is not here:
+      # it is baked into the image, under /opt.
       - ./models:/srv/models:ro
     # Three replicas by default, so `docker compose up -d` gives the balancer
     # something to balance without a --scale flag. Passing --scale gateway=N
@@ -90,12 +107,21 @@ services:
       OLLAMA_URL: "${OLLAMA_URL:-http://host.docker.internal:11434}"
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2:3b}"
       OLLAMA_TIMEOUT_SECONDS: "${OLLAMA_TIMEOUT_SECONDS:-120}"
-      CACHE_TTL_SECONDS: "${CACHE_TTL_SECONDS:-3600}"
+      # How long a cached answer lives, by its freshness label: 30 days for
+      # lasting answers, 1 day for dated ones. Live and personal: never cached.
+      CACHE_TTL_LASTING_SECONDS: "${CACHE_TTL_LASTING_SECONDS:-2592000}"
+      CACHE_TTL_DATED_SECONDS: "${CACHE_TTL_DATED_SECONDS:-86400}"
       CACHE_SCHEMA_VERSION: "${CACHE_SCHEMA_VERSION:-v1}"
-      CLASSIFIER: "${CLASSIFIER:-rules}"
+      CHEAP_TIER: "${CHEAP_TIER:-haiku}"
+      MAIN_TIER: "${MAIN_TIER:-sonnet}"
+      MEDIUM_CUTOFF: "${MEDIUM_CUTOFF:-0.81}"
+      EMBEDDING_THREADS: "${EMBEDDING_THREADS:-1}"
       GATEWAY_API_KEYS: "${GATEWAY_API_KEYS:-}"
       RATE_LIMIT_PER_MINUTE: "${RATE_LIMIT_PER_MINUTE:-120}"
-      MAX_TOKENS: "${MAX_TOKENS:-1024}"
+      MAX_TOKENS: "${MAX_TOKENS:-2048}"
+      HAIKU_EFFORT: "${HAIKU_EFFORT:-low}"
+      HAIKU_THINKING: "${HAIKU_THINKING:-adaptive}"
+      SONNET_EFFORT: "${SONNET_EFFORT:-low}"
       SONNET_THINKING: "${SONNET_THINKING:-adaptive}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"

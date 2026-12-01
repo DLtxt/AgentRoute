@@ -15,6 +15,18 @@ env:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+    services:
+      # Redis 8, for the semantic cache's tests against a real vector index.
+      redis:
+        image: redis:8.10.3-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      REDIS_TEST_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +37,17 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
+
+      # For the tests that run the real embedding model. They skip without it.
+      - uses: actions/cache@v4
+        with:
+          path: models/fastembed
+          key: fastembed-bge-small-en-v1.5-0.9.1
+
+      - name: Download the embedding model
+        run: |
+          python -c "from fastembed import TextEmbedding; \
+          TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='models/fastembed', lazy_load=True)"
 
       - name: Lint
         run: ruff check app tests load
@@ -54,19 +77,50 @@ jobs:
           done
           echo "balancer never reported 3 replicas"; docker compose logs; exit 1
 
-      - name: A request routes and answers
+      - name: A new question goes to the main model
         run: |
           curl -sf -X POST localhost:8000/query \
             -H 'content-type: application/json' \
             -d '{"prompt":"What is the capital of France?"}' | tee /tmp/r.json
-          python3 -c "import json; d=json.load(open('/tmp/r.json')); assert d['tier']=='local', d"
+          python3 -c "import json; d=json.load(open('/tmp/r.json')); \
+          assert (d['band'], d['tier'], d['cached']) == ('low', 'sonnet', False), d"
 
-      - name: The second identical request is a cache hit
+      - name: The same question again is served from the cache with no model call
         run: |
           curl -sf -X POST localhost:8000/query \
             -H 'content-type: application/json' \
-            -d '{"prompt":"What is the capital of France?"}' | tee /tmp/r2.json
-          python3 -c "import json; d=json.load(open('/tmp/r2.json')); assert d['cached'] is True, d"
+            -d '{"prompt":"what is the capital of france"}' | tee /tmp/r2.json
+          python3 -c "import json; d=json.load(open('/tmp/r2.json')); \
+          assert (d['band'], d['cached'], d['called_tier']) == ('high', True, None), d"
+
+      - name: A reworded question goes to the cheap model, which may reuse the answer
+        run: |
+          curl -sf -X POST localhost:8000/query \
+            -H 'content-type: application/json' \
+            -d '{"prompt":"What'"'"'s the capital city of France?"}' | tee /tmp/r3.json
+          python3 -c "import json; d=json.load(open('/tmp/r3.json')); \
+          assert (d['band'], d['called_tier'], d['reused']) == ('medium', 'haiku', True), d"
+
+      - name: A trap with a different number is not served the cached answer
+        run: |
+          for prompt in "Convert 5 miles to kilometers." "Convert 50 miles to kilometers."; do
+            curl -sf -X POST localhost:8000/query \
+              -H 'content-type: application/json' \
+              -d "{\"prompt\":\"$prompt\"}" > /tmp/trap.json
+          done
+          python3 -c "import json; d=json.load(open('/tmp/trap.json')); \
+          assert (d['band'], d['cached'], d['reused']) == ('medium', False, False), d; \
+          assert 'the numbers differ' in d['reason'], d"
+
+      - name: A question about right now is answered every time, never cached
+        run: |
+          for n in 1 2; do
+            curl -sf -X POST localhost:8000/query \
+              -H 'content-type: application/json' \
+              -d '{"prompt":"What is the weather in Paris right now?"}' > /tmp/live$n.json
+          done
+          python3 -c "import json; d=json.load(open('/tmp/live2.json')); \
+          assert (d['band'], d['cached'], d['freshness']) == ('low', False, 'live'), d"
 
       - name: A denied capability is refused before any model call
         run: |

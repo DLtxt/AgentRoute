@@ -37,21 +37,27 @@ class OllamaTier(Tier):
             timeout=httpx.Timeout(timeout_seconds, connect=5.0),
         )
 
-    async def complete(self, prompt: str) -> TierResponse:
+    async def complete(
+        self,
+        prompt: str,
+        *,
+        system: str | None = None,
+        reuse_word: str | None = None,
+        label_freshness: bool = False,
+    ) -> TierResponse:
         started = time.perf_counter()
+        body: dict = {
+            "model": self._model,
+            "prompt": prompt,
+            "stream": False,
+            # Same cap the paid tiers honour, so tier latency stays comparable
+            # and a load test cannot be derailed by one unbounded generation.
+            "options": {"num_predict": self._max_tokens},
+        }
+        if system:
+            body["system"] = system
         try:
-            r = await self._client.post(
-                "/api/generate",
-                json={
-                    "model": self._model,
-                    "prompt": prompt,
-                    "stream": False,
-                    # Same cap the paid tiers honour, so tier latency stays
-                    # comparable and a load test cannot be derailed by one
-                    # unbounded generation.
-                    "options": {"num_predict": self._max_tokens},
-                },
-            )
+            r = await self._client.post("/api/generate", json=body)
             r.raise_for_status()
         except httpx.HTTPStatusError as exc:
             raise OllamaError(

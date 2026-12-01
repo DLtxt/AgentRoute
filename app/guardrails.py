@@ -69,6 +69,21 @@ class Guardrails:
         self._manifests = manifests
         self.violations = 0
 
+    def allows(self, tier: TierName, capabilities: list[str]) -> bool:
+        """Whether `tier` may serve every capability, without counting a violation.
+
+        For choosing a model, not for refusing: the router asks this to decide
+        whether the cheap model can take a request, and only a request no model
+        may serve is refused -- through enforce(), which counts it.
+        """
+        manifest = self._manifests[tier]
+        try:
+            for capability in capabilities:
+                manifest.check(capability)
+        except CapabilityDenied:
+            return False
+        return True
+
     def enforce(self, tier: TierName, capabilities: list[str], *, request_id: str) -> None:
         manifest = self._manifests[tier]
         for capability in capabilities:

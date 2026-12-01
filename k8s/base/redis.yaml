@@ -12,10 +12,25 @@ spec:
     spec:
       containers:
         - name: redis
-          image: redis:7-alpine
+          # Redis 8: the semantic cache's vector index needs its Query Engine.
+          image: redis:8.10.3-alpine
           # No persistence: this is a cache and a rate-limit counter, not a
-          # datastore. Losing it costs a cold cache, nothing more.
-          args: ["redis-server", "--save", "", "--appendonly", "no"]
+          # datastore. Losing it costs a cold cache, nothing more. The memory
+          # cap is half the limit so Redis evicts before it is OOM-killed:
+          # resident memory runs well past what Redis counts as used. Filled
+          # to twice the cap three times (scripts/cache_pressure.py), it
+          # peaked at 195Mi. volatile-lru evicts only keys with a TTL, never
+          # the in-flight gauge.
+          args:
+            - redis-server
+            - --save
+            - ""
+            - --appendonly
+            - "no"
+            - --maxmemory
+            - 128mb
+            - --maxmemory-policy
+            - volatile-lru
           ports:
             - containerPort: 6379
           readinessProbe:

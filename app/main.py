@@ -1,9 +1,8 @@
 """FastAPI gateway.
 
-Per-request order: cache check -> (miss) classify -> guardrail -> dispatch ->
-cache write -> return. The cache check precedes classification deliberately: a
-repeat prompt then costs a hash lookup rather than a classifier call plus a
-model call.
+The request path itself -- exact repeat, then similar, then new -- lives in
+app.router. This module wires it up: Redis, the embedding model, the tiers and
+the guardrails are built once at startup and shared by every request.
 """
 
 from __future__ import annotations
@@ -20,18 +19,19 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
-from redis.asyncio import Redis
 
 from app.auth import authorize, build_auth_config
-from app.cache import Cache
-from app.classifier.select import build_classifier
+from app.cache import RedisSemanticCache, connect
 from app.config import get_settings
+from app.embedding import FastEmbedEmbedder
+from app.freshness import Freshness
 from app.guardrails import CapabilityDenied, Guardrails, load_manifests
 from app.logging_config import configure_logging
 from app.models import QueryRequest, QueryResponse
+from app.router import Router, RouterConfig
 from app.stats import Stats
-from app.tiers.base import TierNotAvailable, TierUpstreamError, estimate_cost, estimate_tokens
-from app.tiers.registry import TierRegistry, build_registry
+from app.tiers.base import TierNotAvailable, TierUpstreamError
+from app.tiers.registry import build_registry
 
 log = logging.getLogger("gateway")
 
@@ -95,20 +95,48 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     configure_logging(settings.log_level)
 
-    redis = Redis.from_url(settings.redis_url, decode_responses=True)
-    app.state.settings = settings
-    app.state.redis = redis
-    app.state.cache = Cache(
+    redis = connect(settings.redis_url)
+    # Loaded once per process: about 0.6 s and 150 MB, then ~10 ms a prompt.
+    embedder = FastEmbedEmbedder(
+        settings.embedding_model,
+        cache_dir=settings.embedding_cache_dir,
+        threads=settings.embedding_threads,
+        local_files_only=settings.embedding_local_only,
+    )
+    cache = RedisSemanticCache(
         redis,
         mode=settings.mode,
-        ttl_seconds=settings.cache_ttl_seconds,
+        ttls={
+            Freshness.LASTING: settings.cache_ttl_lasting_seconds,
+            Freshness.DATED: settings.cache_ttl_dated_seconds,
+        },
         schema_version=settings.cache_schema_version,
+        model_id=embedder.model_id,
+        dim=embedder.dim,
     )
+    app.state.settings = settings
+    app.state.redis = redis
+    app.state.cache = cache
     app.state.stats = Stats(started_at=time.time())
     app.state.tiers = build_registry(settings)
     app.state.guardrails = Guardrails(load_manifests())
-    app.state.classifier = build_classifier(settings.classifier)
     app.state.auth = build_auth_config(settings.gateway_api_keys, settings.rate_limit_per_minute)
+    app.state.router = Router(
+        cache=cache,
+        embedder=embedder,
+        tiers=app.state.tiers,
+        guardrails=app.state.guardrails,
+        stats=app.state.stats,
+        config=RouterConfig(
+            cheap=settings.cheap_tier,
+            main=settings.main_tier,
+            medium_cutoff=settings.medium_cutoff,
+        ),
+    )
+    try:
+        await cache.ensure_index()
+    except Exception as exc:  # noqa: BLE001 - Redis may not be up yet; /readyz retries
+        log.warning("cache.index_not_ready", extra={"error": str(exc)})
 
     publisher = asyncio.create_task(_publish_inflight(app))
 
@@ -116,9 +144,15 @@ async def lifespan(app: FastAPI):
         "gateway.startup",
         extra={
             "mode": settings.mode,
-            "classifier": settings.classifier,
+            "cheap_tier": settings.cheap_tier.value,
+            "main_tier": settings.main_tier.value,
+            "medium_cutoff": settings.medium_cutoff,
+            "embedding_model": embedder.model_id,
             "auth_enabled": bool(settings.gateway_api_keys),
-            "cache_ttl_seconds": settings.cache_ttl_seconds,
+            "cache_ttl_seconds": {
+                "lasting": settings.cache_ttl_lasting_seconds,
+                "dated": settings.cache_ttl_dated_seconds,
+            },
             "redis_url": settings.redis_url,
         },
     )
@@ -184,6 +218,9 @@ async def readyz(request: Request, response: Response) -> dict:
     """
     try:
         await request.app.state.redis.ping()
+        # Creates the vector index if it is missing: on first start, if Redis
+        # was not up yet, or after Redis restarted and lost it.
+        await request.app.state.cache.ensure_index()
     except Exception as exc:  # noqa: BLE001 - report any backend failure as not-ready
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         log.warning("readyz.failed", extra={"error": str(exc)})
@@ -193,9 +230,20 @@ async def readyz(request: Request, response: Response) -> dict:
 
 @app.get("/stats")
 async def stats(request: Request) -> dict:
+    """This replica's counters, plus what the shared cache holds in Redis."""
+    config = request.app.state.router.config
+    try:
+        redis = await request.app.state.cache.usage()
+    except Exception as exc:  # noqa: BLE001 - the counters are still worth returning
+        redis = {"error": str(exc)}
     return {
         **request.app.state.stats.snapshot(),
-        "classifier": request.app.state.classifier.name,
+        "redis": redis,
+        "routing": {
+            "cheap_tier": config.cheap.value,
+            "main_tier": config.main.value,
+            "medium_cutoff": config.medium_cutoff,
+        },
         "guardrails": request.app.state.guardrails.snapshot(),
     }
 
@@ -217,89 +265,16 @@ async def query(
     request: Request,
     identity: str = Depends(authorize),
 ) -> QueryResponse:
-    cache: Cache = request.app.state.cache
     st: Stats = request.app.state.stats
-
-    request_id = str(uuid.uuid4())
-    started = time.perf_counter()
     st.inflight_inc()
-
     try:
-        cached = await cache.get(payload.prompt)
-        if cached is not None:
-            # Authorize the cache hit too. Checking the cache before
-            # classifying means a hit has no classifier-assigned tier to test
-            # against -- so it is tested against the tier that *produced* the
-            # entry, which is why that tier is stored. Without this, asking
-            # once with an allowed capability would let anyone retrieve the
-            # answer afterwards with a denied one: authorization becomes
-            # skippable by being second.
-            request.app.state.guardrails.enforce(
-                cached.tier, payload.capabilities, request_id=request_id
-            )
-            input_tokens = estimate_tokens(payload.prompt)
-            output_tokens = estimate_tokens(cached.text)
-            avoided = estimate_cost(cached.tier, input_tokens, output_tokens)
-            st.record_hit(cached.tier, avoided)
-            latency_ms = (time.perf_counter() - started) * 1000
-            log.info(
-                "query.cache_hit",
-                extra={
-                    "request_id": request_id,
-                    "tier": cached.tier.value,
-                    "latency_ms": round(latency_ms, 2),
-                    "cost_avoided_usd": round(avoided, 6),
-                },
-            )
-            return QueryResponse(
-                request_id=request_id,
-                response=cached.text,
-                tier=cached.tier,
-                cached=True,
-                reason=f"cache hit (originally served by {cached.tier.value})",
-                latency_ms=round(latency_ms, 2),
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                cost_usd=0.0,
-            )
-
-        st.record_miss()
-        decision = request.app.state.classifier.classify(payload.prompt)
-        # Guardrail before dispatch: a refused request must cost no model call.
-        request.app.state.guardrails.enforce(
-            decision.tier, payload.capabilities, request_id=request_id
-        )
-        registry: TierRegistry = request.app.state.tiers
-        result = await registry.get(decision.tier).complete(payload.prompt)
-        await cache.set(payload.prompt, result)
-        st.record_dispatch(result)
-
-        latency_ms = (time.perf_counter() - started) * 1000
-        log.info(
-            "query.dispatched",
-            extra={
-                "request_id": request_id,
-                "identity": identity,
-                "tier": result.tier.value,
-                "reason": decision.reason,
-                "latency_ms": round(latency_ms, 2),
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-                "cost_usd": round(result.cost_usd, 6),
-                "mocked": result.mocked,
-                "features": decision.features.as_dict(),
-            },
-        )
-        return QueryResponse(
-            request_id=request_id,
-            response=result.text,
-            tier=result.tier,
-            cached=False,
-            reason=decision.reason,
-            latency_ms=round(latency_ms, 2),
-            input_tokens=result.input_tokens,
-            output_tokens=result.output_tokens,
-            cost_usd=round(result.cost_usd, 6),
+        # The caller's identity partitions the cache: one API key's prompts
+        # and answers are never served or shown to another.
+        return await request.app.state.router.answer(
+            payload.prompt,
+            payload.capabilities,
+            tenant=identity,
+            request_id=str(uuid.uuid4()),
         )
     finally:
         st.inflight_dec()
