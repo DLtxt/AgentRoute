@@ -1,4 +1,5 @@
 .PHONY: help install dev up down logs test test-redis lint fmt demo calibrate clean \
+        workload replay reuse-eval pairs \
         kind-up kind-down k8s-apply k8s-secret k8s-keda k8s-status k8s-scale-demo
 
 help:
@@ -40,6 +41,18 @@ demo:  ## One request through each band (on a fresh cache)
 
 calibrate:  ## Score the calibration pairs and suggest the medium cutoff
 	python -m app.calibrate
+
+workload:  ## Rebuild the replay workload from the calibration pairs
+	python -m app.workload
+
+replay:  ## Replay the workload through the stack and score it (needs a fresh cache)
+	python load/driver.py --replay data/replay/workload.jsonl
+
+reuse-eval:  ## How often the cheap model would reuse a wrong answer (mock models)
+	python -m app.reuse_eval
+
+pairs:  ## What generating more calibration pairs would cost (calls nothing)
+	python -m app.pairgen
 
 kind-up:  ## Create the kind cluster and load images (stop compose first)
 	docker compose down 2>/dev/null || true

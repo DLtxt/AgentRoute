@@ -344,8 +344,9 @@ class Router:
         if last is not None and last.tier is self.config.main and not cached:
             main_model_cost = last.cost_usd
         else:
+            # As the main model would have been asked: with its system prompt.
             main_model_cost = estimate_cost(
-                self.config.main, estimate_tokens(req.prompt), estimate_tokens(text)
+                self.config.main, estimate_tokens(MAIN_SYSTEM + req.prompt), estimate_tokens(text)
             )
         self._stats.record_request(
             band, from_cache=cached, actual_usd=cost, main_model_usd=main_model_cost
@@ -366,6 +367,8 @@ class Router:
             input_tokens=sum(c.input_tokens for c in req.calls),
             output_tokens=sum(c.output_tokens for c in req.calls),
             cost_usd=round(cost, 6),
+            main_model_cost_usd=round(main_model_cost, 6),
+            mocked=self._tiers.mocked,
         )
         log.info(
             "query.answered",

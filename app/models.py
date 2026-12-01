@@ -45,3 +45,11 @@ class QueryResponse(BaseModel):
     input_tokens: int
     output_tokens: int
     cost_usd: float
+    # What sending this request to the main model alone would have cost: the
+    # actual cost when the main model answered, an estimate otherwise. The
+    # estimate leaves out thinking, so it errs low. Summed over requests, it
+    # is the baseline cost_usd is measured against.
+    main_model_cost_usd: float
+    # True when the gateway runs mock models: the answer is canned, and the
+    # costs are estimates rather than charges.
+    mocked: bool

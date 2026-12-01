@@ -215,7 +215,10 @@ async def readyz(request: Request, response: Response) -> dict:
 
     The custom load balancer's health check and Kubernetes' readiness probe
     both consume this endpoint. That is the same concept, not a coincidence.
+    It also says whether this replica calls real models ("live") or mock ones,
+    so a load driver can refuse to spend money nobody approved.
     """
+    mode = request.app.state.settings.mode
     try:
         await request.app.state.redis.ping()
         # Creates the vector index if it is missing: on first start, if Redis
@@ -224,8 +227,8 @@ async def readyz(request: Request, response: Response) -> dict:
     except Exception as exc:  # noqa: BLE001 - report any backend failure as not-ready
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         log.warning("readyz.failed", extra={"error": str(exc)})
-        return {"status": "not ready", "redis": "unreachable"}
-    return {"status": "ready", "redis": "ok"}
+        return {"status": "not ready", "redis": "unreachable", "mode": mode}
+    return {"status": "ready", "redis": "ok", "mode": mode}
 
 
 @app.get("/stats")

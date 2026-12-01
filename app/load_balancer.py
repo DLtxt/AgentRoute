@@ -153,8 +153,10 @@ async def readyz(request: Request, response: Response) -> dict:
     usable = [r for r in pool.replicas.values() if r.available]
     if not usable:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {"status": "not ready", "available_replicas": 0}
-    return {"status": "ready", "available_replicas": len(usable)}
+        return {"status": "not ready", "available_replicas": 0, "modes": []}
+    # Whether the replicas call real models: a load driver checks this before
+    # sending traffic that would cost money.
+    return {"status": "ready", "available_replicas": len(usable), "modes": pool.modes()}
 
 
 @app.get("/scale-metric")

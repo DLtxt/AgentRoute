@@ -505,3 +505,14 @@ async def test_cost_is_measured_against_answering_everything_with_the_main_model
     assert snapshot["cost"]["saved_usd"] > 0
     assert snapshot["tiers"]["haiku"]["calls"] == 1
     assert snapshot["tiers"]["sonnet"]["calls"] == 1
+
+
+async def test_each_response_carries_the_main_model_baseline_and_the_mode(rig):
+    new = await seed(rig)  # the main model answered: the baseline is what it cost
+    assert new.main_model_cost_usd == new.cost_usd > 0
+    repeat = await rig.ask(EMMA)  # free, but the main model would have charged
+    assert repeat.cost_usd == 0 and repeat.main_model_cost_usd > 0
+    # Estimated as the main model would have been asked: system prompt included.
+    bare = estimate_cost(TierName.SONNET, len(EMMA) // 4, len("Jane Austen.") // 4)
+    assert repeat.main_model_cost_usd > bare
+    assert new.mocked and repeat.mocked

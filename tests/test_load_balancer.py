@@ -140,3 +140,25 @@ def test_scale_metric_averages_over_healthy_replicas_only():
     total = sum(r.in_flight for r in healthy)
     assert total == 10
     assert round(total / len(healthy), 3) == 5.0
+
+
+async def test_health_checks_learn_whether_each_replica_calls_real_models():
+    import httpx
+
+    replies = {
+        "r0": {"status": "ready", "mode": "mock"},
+        "r1": {"status": "ready", "mode": "live"},
+        "r2": {"status": "ready"},  # a gateway from before modes were reported
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=replies[request.url.host])
+
+    p = pool(Strategy.ROUND_ROBIN)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await p.health_check(client)
+    assert [r.mode for r in p.replicas.values()] == ["mock", "live", None]
+    assert p.modes() == ["live", "mock"]
+    # A replica that cannot take traffic does not count.
+    p.replicas["http://r1:8000"].healthy = False
+    assert p.modes() == ["mock"]

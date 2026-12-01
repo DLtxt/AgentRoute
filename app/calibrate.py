@@ -66,6 +66,7 @@ KINDS: dict[str, str] = {
     "direction_swap": "same question the other way round",
     "antonym": "one word flipped to its opposite",
     "intent_shift": "same subject, different question",
+    "constraint_change": "same request with a requirement added or changed",
     "shared_context": "same pasted context, different question",
     "unrelated": "nothing in common",
 }

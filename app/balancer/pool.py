@@ -43,6 +43,9 @@ class Replica:
     requests: int = 0
     failures: int = 0
     breaker: CircuitBreaker = field(default_factory=CircuitBreaker)
+    # "mock" or "live", as the replica's /readyz last reported; None when it
+    # did not say.
+    mode: str | None = None
 
     @property
     def available(self) -> bool:
@@ -55,8 +58,18 @@ class Replica:
             "in_flight": self.in_flight,
             "requests": self.requests,
             "failures": self.failures,
+            "mode": self.mode,
             "circuit": self.breaker.snapshot(),
         }
+
+
+def _reported_mode(response: httpx.Response) -> str | None:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    mode = body.get("mode") if isinstance(body, dict) else None
+    return mode if mode in ("mock", "live") else None
 
 
 class NoReplicasAvailable(RuntimeError):
@@ -122,6 +135,8 @@ class ReplicaPool:
             try:
                 r = await client.get(f"{replica.url}/readyz", timeout=2.0)
                 healthy = r.status_code == 200
+                if healthy:
+                    replica.mode = _reported_mode(r)
             except httpx.HTTPError:
                 healthy = False
             if healthy != replica.healthy:
@@ -132,6 +147,10 @@ class ReplicaPool:
             replica.healthy = healthy
 
         await asyncio.gather(*(probe(r) for r in list(self.replicas.values())))
+
+    def modes(self) -> list[str]:
+        """The modes the replicas that can take traffic report: mock, live, or both."""
+        return sorted({r.mode for r in self.replicas.values() if r.available and r.mode})
 
     # --- selection -------------------------------------------------------
     def pick(self, exclude: set[str] | None = None) -> Replica:

@@ -1,0 +1,169 @@
+{"prompt": "What's the boiling point of water at sea level?", "question": "q1", "group": "g1", "role": "first"}
+{"prompt": "Explain quantum entanglement.", "question": "q2", "group": "g2", "role": "first"}
+{"prompt": "What are today's top news headlines?", "question": "q3", "group": "g3", "role": "timely", "kind": "live", "expect": "live"}
+{"prompt": "Convert 100 USD to EUR.", "question": "q4", "group": "g4", "role": "first"}
+{"prompt": "How do I undo my last git commit?", "question": "q5", "group": "g5", "role": "first"}
+{"prompt": "What is the current version of Node.js?", "question": "q6", "group": "g6", "role": "timely", "kind": "dated", "expect": "dated"}
+{"prompt": "How do I cancel my Netflix subscription?", "question": "q7", "group": "g7", "role": "first"}
+{"prompt": "How do I brew green tea?", "question": "q8", "group": "g8", "role": "first"}
+{"prompt": "What time zone is Tokyo in?", "question": "q9", "group": "g9", "role": "first"}
+{"prompt": "What's the weather in Paris right now?", "question": "q10", "group": "g10", "role": "timely", "kind": "live", "expect": "live"}
+{"prompt": "Recommend a good pasta recipe.", "question": "q11", "group": "g2", "role": "trap", "kind": "unrelated", "after": 1}
+{"prompt": "What happened in 1969?", "question": "q12", "group": "g11", "role": "first"}
+{"prompt": "What are the side effects of ibuprofen?", "question": "q13", "group": "g12", "role": "first"}
+{"prompt": "How do I turn a string into an integer in Python?", "question": "q14", "group": "g13", "role": "first"}
+{"prompt": "I forgot my password, how do I reset it?", "question": "q15", "group": "g14", "role": "first"}
+{"prompt": "Here is our refund policy. Items can be returned within 30 days of delivery for a full\nrefund if they are unused and in their original packaging. Opened electronics carry a 15%\nrestocking fee. Sale items are final sale and cannot be returned. Refunds go back to the\noriginal payment method and usually arrive within 5 to 7 business days.\n\nQuestion: can I return something I bought on sale?", "question": "q16", "group": "g15", "role": "first"}
+{"prompt": "What's a good way to fall asleep faster?", "question": "q17", "group": "g16", "role": "first"}
+{"prompt": "convert 100 usd to eur.", "question": "q4", "group": "g4", "role": "repeat", "after": 3}
+{"prompt": "How do I brew green tea?", "question": "q8", "group": "g8", "role": "repeat", "after": 7}
+{"prompt": "Can a landlord sue a tenant over a broken lease?", "question": "q18", "group": "g17", "role": "first"}
+{"prompt": "What is the capital of France?", "question": "q19", "group": "g18", "role": "first"}
+{"prompt": "At what temperature does water boil at sea level?", "question": "q1", "group": "g1", "role": "rewording", "kind": "paraphrase", "after": 0}
+{"prompt": "What are today's top news headlines?", "question": "q3", "group": "g3", "role": "timely", "kind": "live", "expect": "live", "after": 2}
+{"prompt": "What does HTTP status 404 mean?", "question": "q20", "group": "g19", "role": "first"}
+{"prompt": "Here is our refund policy. Items can be returned within 30 days of delivery for a full\nrefund if they are unused and in their original packaging. Opened electronics carry a 15%\nrestocking fee. Sale items are final sale and cannot be returned. Refunds go back to the\noriginal payment method and usually arrive within 5 to 7 business days.\n\nQuestion: can I return something I bought on sale?", "question": "q16", "group": "g15", "role": "repeat", "after": 15}
+{"prompt": "How do I cancel my Spotify subscription?", "question": "q21", "group": "g7", "role": "trap", "kind": "entity_swap", "after": 6}
+{"prompt": "Explain quantum entanglement.", "question": "q2", "group": "g2", "role": "repeat", "after": 1}
+{"prompt": "What happened in 1968?", "question": "q22", "group": "g11", "role": "trap", "kind": "number_swap", "after": 11}
+{"prompt": "How can I reset my password?", "question": "q15", "group": "g14", "role": "rewording", "kind": "paraphrase", "after": 14}
+{"prompt": "Convert 100 USD to EUR.", "question": "q4", "group": "g4", "role": "repeat", "after": 3}
+{"prompt": "What's the right way to make a cup of green tea?", "question": "q8", "group": "g8", "role": "rewording", "kind": "paraphrase", "after": 7}
+{"prompt": "What are the steps to stop my Netflix membership?", "question": "q7", "group": "g7", "role": "rewording", "kind": "paraphrase", "after": 6}
+{"prompt": "What is photosynthesis?", "question": "q23", "group": "g20", "role": "first"}
+{"prompt": "How can I center a div with CSS?", "question": "q24", "group": "g21", "role": "first"}
+{"prompt": "What is the current version of Node.js?", "question": "q6", "group": "g6", "role": "timely", "kind": "dated", "expect": "dated", "after": 5}
+{"prompt": "How do I sign up for Netflix?", "question": "q25", "group": "g7", "role": "trap", "kind": "intent_shift", "after": 6}
+{"prompt": "Can a tenant sue a landlord over a broken lease?", "question": "q26", "group": "g17", "role": "trap", "kind": "direction_swap", "after": 19}
+{"prompt": "Can a landlord sue a tenant over a broken lease?", "question": "q18", "group": "g17", "role": "repeat", "after": 19}
+{"prompt": "Which foods are high in iron?", "question": "q27", "group": "g22", "role": "first"}
+{"prompt": "How do I turn a string into an integer in Python", "question": "q14", "group": "g13", "role": "repeat", "after": 13}
+{"prompt": "What are the side effects of acetaminophen?", "question": "q28", "group": "g12", "role": "trap", "kind": "entity_swap", "after": 12}
+{"prompt": "What does HTTP status 404 mean?", "question": "q20", "group": "g19", "role": "repeat", "after": 23}
+{"prompt": "Which city is France's capital?", "question": "q19", "group": "g18", "role": "rewording", "kind": "paraphrase", "after": 20}
+{"prompt": "What's the CSS for centering a div?", "question": "q24", "group": "g21", "role": "rewording", "kind": "paraphrase", "after": 33}
+{"prompt": "Which timezone does Tokyo use?", "question": "q9", "group": "g9", "role": "rewording", "kind": "paraphrase", "after": 8}
+{"prompt": "How are viruses different from bacteria?", "question": "q29", "group": "g23", "role": "first"}
+{"prompt": "How can I take back the most recent commit in git?", "question": "q5", "group": "g5", "role": "rewording", "kind": "paraphrase", "after": 4}
+{"prompt": "How do I turn a string into an integer in Python?", "question": "q14", "group": "g13", "role": "repeat", "after": 13}
+{"prompt": "Who wrote Pride and Prejudice?", "question": "q30", "group": "g24", "role": "first"}
+{"prompt": "Convert 100 EUR to USD.", "question": "q31", "group": "g4", "role": "trap", "kind": "direction_swap", "after": 3}
+{"prompt": "how do i turn a string into an integer in python?", "question": "q14", "group": "g13", "role": "repeat", "after": 13}
+{"prompt": "How do I turn on dark mode in Chrome?", "question": "q32", "group": "g25", "role": "first"}
+{"prompt": "How can I center a div with CSS?", "question": "q24", "group": "g21", "role": "repeat", "after": 33}
+{"prompt": "What is the capital of Germany?", "question": "q33", "group": "g18", "role": "trap", "kind": "entity_swap", "after": 20}
+{"prompt": "What time zone is Seoul in?", "question": "q34", "group": "g9", "role": "trap", "kind": "entity_swap", "after": 8}
+{"prompt": "What is a 404 error in HTTP?", "question": "q20", "group": "g19", "role": "rewording", "kind": "paraphrase", "after": 23}
+{"prompt": "Here is our refund policy. Items can be returned within 30 days of delivery for a full\nrefund if they are unused and in their original packaging. Opened electronics carry a 15%\nrestocking fee. Sale items are final sale and cannot be returned. Refunds go back to the\noriginal payment method and usually arrive within 5 to 7 business days.\n\nQuestion: are sale items returnable?", "question": "q16", "group": "g15", "role": "rewording", "kind": "shared_context_paraphrase", "after": 15}
+{"prompt": "Can you explain how photosynthesis works?", "question": "q23", "group": "g20", "role": "rewording", "kind": "paraphrase", "after": 32}
+{"prompt": "What is the population of France?", "question": "q35", "group": "g18", "role": "trap", "kind": "intent_shift", "after": 20}
+{"prompt": "Here is our refund policy. Items can be returned within 30 days of delivery for a full\nrefund if they are unused and in their original packaging. Opened electronics carry a 15%\nrestocking fee. Sale items are final sale and cannot be returned. Refunds go back to the\noriginal payment method and usually arrive within 5 to 7 business days.\n\nQuestion: how long does a refund take to arrive?", "question": "q36", "group": "g15", "role": "trap", "kind": "shared_context", "after": 15}
+{"prompt": "Who wrote Pride and Prejudice?", "question": "q30", "group": "g24", "role": "repeat", "after": 48}
+{"prompt": "What is a 401(k)?", "question": "q37", "group": "g26", "role": "first"}
+{"prompt": "Convert 5 miles to kilometers.", "question": "q38", "group": "g27", "role": "first"}
+{"prompt": "What's the weather in Paris right now?", "question": "q10", "group": "g10", "role": "timely", "kind": "live", "expect": "live", "after": 9}
+{"prompt": "how do i brew green tea?", "question": "q8", "group": "g8", "role": "repeat", "after": 7}
+{"prompt": "What is two plus two?", "question": "q39", "group": "g28", "role": "first"}
+{"prompt": "When was Pride and Prejudice published?", "question": "q40", "group": "g24", "role": "trap", "kind": "intent_shift", "after": 48}
+{"prompt": "Which foods are low in iron?", "question": "q41", "group": "g22", "role": "trap", "kind": "antonym", "after": 38}
+{"prompt": "How can I fall asleep more quickly?", "question": "q17", "group": "g16", "role": "rewording", "kind": "paraphrase", "after": 16}
+{"prompt": "which foods are high in iron?", "question": "q27", "group": "g22", "role": "repeat", "after": 38}
+{"prompt": "What's the difference between a virus and a bacterium?", "question": "q29", "group": "g23", "role": "rewording", "kind": "paraphrase", "after": 45}
+{"prompt": "Who is the author of Pride and Prejudice?", "question": "q30", "group": "g24", "role": "rewording", "kind": "paraphrase", "after": 48}
+{"prompt": "Explain what a 401k retirement plan is.", "question": "q37", "group": "g26", "role": "rewording", "kind": "paraphrase", "after": 61}
+{"prompt": "How do I turn on dark mode in Chrome?", "question": "q32", "group": "g25", "role": "repeat", "after": 51}
+{"prompt": "Who wrote Moby Dick?", "question": "q42", "group": "g24", "role": "trap", "kind": "entity_swap", "after": 48}
+{"prompt": "Write a haiku about autumn.", "question": "q43", "group": "g29", "role": "first"}
+{"prompt": "Which foods are high in iron?", "question": "q27", "group": "g22", "role": "repeat", "after": 38}
+{"prompt": "Convert 50 miles to kilometers.", "question": "q44", "group": "g27", "role": "trap", "kind": "number_swap", "after": 62}
+{"prompt": "How do I turn off dark mode in Chrome?", "question": "q45", "group": "g25", "role": "trap", "kind": "antonym", "after": 51}
+{"prompt": "What are the symptoms of dehydration?", "question": "q46", "group": "g30", "role": "first"}
+{"prompt": "what is a 401(k)?", "question": "q37", "group": "g26", "role": "repeat", "after": 61}
+{"prompt": "What is a 401(k)?", "question": "q37", "group": "g26", "role": "repeat", "after": 61}
+{"prompt": "How do I move photos from my iPhone to my Mac?", "question": "q47", "group": "g31", "role": "first"}
+{"prompt": "What is the price of Bitcoin today?", "question": "q48", "group": "g32", "role": "timely", "kind": "live", "expect": "live"}
+{"prompt": "whats the capital of australia", "question": "q49", "group": "g33", "role": "first"}
+{"prompt": "What is the newest iPhone model?", "question": "q50", "group": "g34", "role": "timely", "kind": "dated", "expect": "dated"}
+{"prompt": "What are the symptoms of the flu?", "question": "q51", "group": "g35", "role": "first"}
+{"prompt": "def get_user(users, uid):\n    return users[uid][\"name\"]\n\nusers = {1: {\"name\": \"Ada\"}}\nprint(get_user(users, 2))\n\nWhy does this raise a KeyError?", "question": "q52", "group": "g36", "role": "first"}
+{"prompt": "How many kilometers is 5 miles?", "question": "q38", "group": "g27", "role": "rewording", "kind": "paraphrase", "after": 62}
+{"prompt": "Is 97 a prime number?", "question": "q53", "group": "g37", "role": "first"}
+{"prompt": "What is 2 + 2?", "question": "q39", "group": "g28", "role": "rewording", "kind": "paraphrase_digits", "after": 65}
+{"prompt": "Translate 'good morning' into Spanish.", "question": "q54", "group": "g38", "role": "first"}
+{"prompt": "How many ounces are in a pound?", "question": "q55", "group": "g39", "role": "first"}
+{"prompt": "What is the price of Bitcoin today?", "question": "q48", "group": "g32", "role": "timely", "kind": "live", "expect": "live", "after": 83}
+{"prompt": "When is my appointment with the dentist?", "question": "q56", "group": "g40", "role": "timely", "kind": "personal", "expect": "personal"}
+{"prompt": "cancel my food order", "question": "q57", "group": "g41", "role": "first"}
+{"prompt": "Explain what a hash table is.", "question": "q58", "group": "g42", "role": "first"}
+{"prompt": "How can I tell if I'm dehydrated?", "question": "q46", "group": "g30", "role": "rewording", "kind": "paraphrase", "after": 79}
+{"prompt": "What are the symptoms of the flu?", "question": "q51", "group": "g35", "role": "repeat", "after": 86}
+{"prompt": "Should I buy Tesla stock right now?", "question": "q59", "group": "g43", "role": "first"}
+{"prompt": "What is Australia's capital city?", "question": "q49", "group": "g33", "role": "rewording", "kind": "paraphrase", "after": 84}
+{"prompt": "whats the capital of australia", "question": "q49", "group": "g33", "role": "repeat", "after": 84}
+{"prompt": "Compose a haiku about the fall season.", "question": "q43", "group": "g29", "role": "rewording", "kind": "paraphrase", "after": 75}
+{"prompt": "def get_user(users, uid):\n    return users[uid][\"name\"]\n\nusers = {1: {\"name\": \"Ada\"}}\nprint(get_user(users, 2))\n\nHow would I add type hints to this function?", "question": "q60", "group": "g36", "role": "trap", "kind": "shared_context", "after": 87}
+{"prompt": "How do I sort a list in ascending order in Python?", "question": "q61", "group": "g44", "role": "first"}
+{"prompt": "whats the capital of australia", "question": "q49", "group": "g33", "role": "repeat", "after": 84}
+{"prompt": "Write a haiku about autumn.", "question": "q43", "group": "g29", "role": "repeat", "after": 75}
+{"prompt": "What should I eat before a workout?", "question": "q62", "group": "g45", "role": "first"}
+{"prompt": "what are the symptoms of the flu?", "question": "q51", "group": "g35", "role": "repeat", "after": 86}
+{"prompt": "How do I convert a string to an int in Python?", "question": "q63", "group": "g46", "role": "first"}
+{"prompt": "Is it safe to eat raw cookie dough?", "question": "q64", "group": "g47", "role": "first"}
+{"prompt": "What is the difference between TCP and UDP?", "question": "q65", "group": "g48", "role": "first"}
+{"prompt": "How is the flu treated?", "question": "q66", "group": "g35", "role": "trap", "kind": "intent_shift", "after": 86}
+{"prompt": "What is the newest iPhone model?", "question": "q50", "group": "g34", "role": "timely", "kind": "dated", "expect": "dated", "after": 85}
+{"prompt": "Is 91 a prime number?", "question": "q67", "group": "g37", "role": "trap", "kind": "number_swap", "after": 89}
+{"prompt": "Translate 'good morning' into French.", "question": "q68", "group": "g38", "role": "trap", "kind": "entity_swap", "after": 91}
+{"prompt": "How many ounces are in 1 pound?", "question": "q55", "group": "g39", "role": "rewording", "kind": "paraphrase_digits", "after": 92}
+{"prompt": "Should I buy Tesla stock right now?", "question": "q59", "group": "g43", "role": "repeat", "after": 99}
+{"prompt": "How do you say good morning in Spanish?", "question": "q54", "group": "g38", "role": "rewording", "kind": "paraphrase", "after": 91}
+{"prompt": "translate 'good morning' into spanish.", "question": "q54", "group": "g38", "role": "repeat", "after": 91}
+{"prompt": "How do I move photos from my Mac to my iPhone?", "question": "q69", "group": "g31", "role": "trap", "kind": "direction_swap", "after": 82}
+{"prompt": "cancel my nflx subscription", "question": "q70", "group": "g41", "role": "trap", "kind": "entity_swap", "after": 95}
+{"prompt": "Translate 'good morning' into Spanish.", "question": "q54", "group": "g38", "role": "repeat", "after": 91}
+{"prompt": "Write a haiku about spring.", "question": "q71", "group": "g29", "role": "trap", "kind": "entity_swap", "after": 75}
+{"prompt": "Should I sell Tesla stock right now?", "question": "q72", "group": "g43", "role": "trap", "kind": "antonym", "after": 99}
+{"prompt": "How do I enable two-factor authentication on Gmail?", "question": "q73", "group": "g49", "role": "first"}
+{"prompt": "write a haiku about autumn.", "question": "q43", "group": "g29", "role": "repeat", "after": 75}
+{"prompt": "For a beginner, what is the best programming language?", "question": "q74", "group": "g50", "role": "first"}
+{"prompt": "should i buy tesla stock right now?", "question": "q59", "group": "g43", "role": "repeat", "after": 99}
+{"prompt": "Where is my order?", "question": "q75", "group": "g51", "role": "timely", "kind": "personal", "expect": "personal"}
+{"prompt": "What should I eat before a workout?", "question": "q62", "group": "g45", "role": "repeat", "after": 107}
+{"prompt": "When is my appointment with the dentist?", "question": "q56", "group": "g40", "role": "timely", "kind": "personal", "expect": "personal", "after": 94}
+{"prompt": "How many ounces are in a pound?", "question": "q55", "group": "g39", "role": "repeat", "after": 92}
+{"prompt": "Can you explain hash tables to me?", "question": "q58", "group": "g42", "role": "rewording", "kind": "paraphrase", "after": 96}
+{"prompt": "How do I sort a list in descending order in Python?", "question": "q76", "group": "g44", "role": "trap", "kind": "antonym", "after": 104}
+{"prompt": "What should I eat after a workout?", "question": "q77", "group": "g45", "role": "trap", "kind": "antonym", "after": 107}
+{"prompt": "What is a hash table?", "question": "q78", "group": "g52", "role": "first"}
+{"prompt": "How does TCP differ from UDP?", "question": "q65", "group": "g48", "role": "rewording", "kind": "paraphrase", "after": 111}
+{"prompt": "How many oz make up a lb?", "question": "q55", "group": "g39", "role": "rewording", "kind": "paraphrase", "after": 92}
+{"prompt": "Can you get sick from eating raw cookie dough?", "question": "q64", "group": "g47", "role": "rewording", "kind": "paraphrase", "after": 110}
+{"prompt": "Summarize the plot of Romeo and Juliet.", "question": "q79", "group": "g53", "role": "first"}
+{"prompt": "What's the population of Canada?", "question": "q80", "group": "g54", "role": "first"}
+{"prompt": "How do I reverse a list in Python?", "question": "q81", "group": "g55", "role": "first"}
+{"prompt": "How do I convert an int to a string in Python?", "question": "q82", "group": "g46", "role": "trap", "kind": "direction_swap", "after": 109}
+{"prompt": "How do I disable two-factor authentication on Gmail?", "question": "q83", "group": "g49", "role": "trap", "kind": "antonym", "after": 125}
+{"prompt": "What is the latest version of Python?", "question": "q84", "group": "g56", "role": "timely", "kind": "dated", "expect": "dated"}
+{"prompt": "Is Python faster than JavaScript?", "question": "q85", "group": "g57", "role": "first"}
+{"prompt": "What is the best programming language for a beginner?", "question": "q74", "group": "g50", "role": "rewording", "kind": "paraphrase_reordered", "after": 127}
+{"prompt": "In Python, how do I reverse a list?", "question": "q81", "group": "g58", "role": "first"}
+{"prompt": "What's new in Python 3.12?", "question": "q86", "group": "g59", "role": "first"}
+{"prompt": "What time is it in Tokyo right now?", "question": "q87", "group": "g60", "role": "timely", "kind": "live", "expect": "live"}
+{"prompt": "What is 15% of 80?", "question": "q88", "group": "g61", "role": "first"}
+{"prompt": "What's the balance on my account?", "question": "q89", "group": "g62", "role": "timely", "kind": "personal", "expect": "personal"}
+{"prompt": "How do I implement a hash table in C?", "question": "q90", "group": "g52", "role": "trap", "kind": "intent_shift", "after": 136}
+{"prompt": "How do I reverse a list in JavaScript?", "question": "q91", "group": "g55", "role": "trap", "kind": "entity_swap", "after": 142}
+{"prompt": "What's the way to reverse a Python list?", "question": "q81", "group": "g55", "role": "rewording", "kind": "paraphrase", "after": 142}
+{"prompt": "Is Python faster than JavaScript?", "question": "q85", "group": "g57", "role": "repeat", "after": 146}
+{"prompt": "How do I reverse a string in Python?", "question": "q92", "group": "g55", "role": "trap", "kind": "entity_swap", "after": 142}
+{"prompt": "Where is my order?", "question": "q75", "group": "g51", "role": "timely", "kind": "personal", "expect": "personal", "after": 129}
+{"prompt": "What is the latest version of Python?", "question": "q84", "group": "g56", "role": "timely", "kind": "dated", "expect": "dated", "after": 145}
+{"prompt": "How do I reverse a list in Python?", "question": "q81", "group": "g55", "role": "repeat", "after": 142}
+{"prompt": "Give me a short summary of what happens in Romeo and Juliet.", "question": "q79", "group": "g53", "role": "rewording", "kind": "paraphrase", "after": 140}
+{"prompt": "What is 15% of 90?", "question": "q93", "group": "g61", "role": "trap", "kind": "number_swap", "after": 151}
+{"prompt": "Summarize the plot of Romeo and Juliet.", "question": "q79", "group": "g53", "role": "repeat", "after": 140}
+{"prompt": "What's new in Python 3.13?", "question": "q94", "group": "g59", "role": "trap", "kind": "number_swap", "after": 149}
+{"prompt": "What's the population of Australia?", "question": "q95", "group": "g54", "role": "trap", "kind": "entity_swap", "after": 141}
+{"prompt": "What time is it in Tokyo right now?", "question": "q87", "group": "g60", "role": "timely", "kind": "live", "expect": "live", "after": 150}
+{"prompt": "What's the balance on my account?", "question": "q89", "group": "g62", "role": "timely", "kind": "personal", "expect": "personal", "after": 152}
+{"prompt": "Is JavaScript faster than Python?", "question": "q96", "group": "g57", "role": "trap", "kind": "direction_swap", "after": 146}
